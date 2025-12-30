@@ -3,6 +3,7 @@ import time
 import random
 import sys
 from settings import *
+from worlds import world_manager
 
 # Inicializar módulo de fuentes por si acaso
 pygame.font.init()
@@ -229,6 +230,96 @@ class MenuManager:
         if self.history:
             self.current_screen = self.history.pop()
             self.current_screen.animation_offset = -50
+
+class WorldSelectScreen(MenuScreen):
+    def __init__(self, manager):
+        super().__init__("Mundos", manager)
+        self.world_ids = list(world_manager.worlds.keys())
+        self.current_idx = 0
+        
+        # Botones de navegación
+        self.btn_prev = Button("<", WIDTH//2 - 250, HEIGHT//2, 50, 50, "PREV_WORLD")
+        self.btn_next = Button(">", WIDTH//2 + 200, HEIGHT//2, 50, 50, "NEXT_WORLD")
+        self.btn_play = Button("Jugar", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "PLAY_WORLD", draw_icon_play)
+        self.btn_back = Button("Volver", 50, 50, 100, 40, "BACK", draw_icon_back)
+        
+        self.add_component(self.btn_prev)
+        self.add_component(self.btn_next)
+        self.add_component(self.btn_play)
+        self.add_component(self.btn_back)
+        
+    def draw(self, surface):
+        super().draw(surface) # Dibuja título y componentes
+        
+        # Obtener datos del mundo actual
+        w_id = self.world_ids[self.current_idx]
+        world = world_manager.worlds[w_id]
+        
+        # --- Tarjeta de Información ---
+        card_rect = pygame.Rect(WIDTH//2 - 180, HEIGHT//2 - 120, 360, 240)
+        pygame.draw.rect(surface, COLORS['button_bg'], card_rect, border_radius=15)
+        pygame.draw.rect(surface, COLORS['border'], card_rect, width=2, border_radius=15)
+        
+        # Nombre
+        name_surf = font_button.render(world.name, True, COLORS['snake_head'])
+        name_rect = name_surf.get_rect(center=(WIDTH//2, card_rect.top + 30))
+        surface.blit(name_surf, name_rect)
+        
+        # Descripción
+        # Simple wrap o truncate si es muy largo
+        desc_lines = world.description.split('. ')
+        y_off = 60
+        for line in desc_lines:
+            if not line: continue
+            desc_surf = font_msg.render(line, True, COLORS['text'])
+            desc_rect = desc_surf.get_rect(center=(WIDTH//2, card_rect.top + y_off))
+            surface.blit(desc_surf, desc_rect)
+            y_off += 25
+            
+        # Dificultad
+        diff_text = "Dificultad: " + "★" * world.difficulty + "☆" * (5 - world.difficulty)
+        diff_surf = font_msg.render(diff_text, True, (255, 200, 50))
+        diff_rect = diff_surf.get_rect(center=(WIDTH//2, card_rect.top + 140))
+        surface.blit(diff_surf, diff_rect)
+        
+        # Estado (Bloqueado/Desbloqueado)
+        if world.locked:
+            status_text = f"BLOQUEADO (Req: {world.unlock_score} pts)"
+            status_color = (255, 50, 50)
+            self.btn_play.text = "Bloqueado"
+            self.btn_play.is_selected = True # Visual feedback disabled-ish
+        else:
+            status_text = "DESBLOQUEADO"
+            status_color = (50, 255, 50)
+            self.btn_play.text = "Jugar"
+            self.btn_play.is_selected = False
+            
+        status_surf = font_button.render(status_text, True, status_color)
+        status_rect = status_surf.get_rect(center=(WIDTH//2, card_rect.bottom - 30))
+        surface.blit(status_surf, status_rect)
+        
+    def handle_event(self, event):
+        res = super().handle_event(event)
+        
+        if res == "PREV_WORLD":
+            self.current_idx = (self.current_idx - 1) % len(self.world_ids)
+            # Preview theme change? Maybe apply theme temporarily?
+            # world_manager.set_world(self.world_ids[self.current_idx])
+            # theme_manager.apply_theme(world_manager.get_current().theme_key)
+            return None
+        elif res == "NEXT_WORLD":
+            self.current_idx = (self.current_idx + 1) % len(self.world_ids)
+            return None
+        elif res == "PLAY_WORLD":
+            w_id = self.world_ids[self.current_idx]
+            world = world_manager.worlds[w_id]
+            if not world.locked:
+                world_manager.set_world(w_id)
+                # Aplicar tema del mundo
+                theme_manager.apply_theme(world.theme_key)
+                return "START_GAME"
+        
+        return res
 
 class Dropdown:
     def __init__(self, x, y, width, height, options, default_index=0):
@@ -708,6 +799,44 @@ def draw_walls(surface):
     # Bottom-Right
     pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX - corner_len, PLAY_Y_MAX), 3)
     pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX, PLAY_Y_MAX - corner_len), 3)
+
+def draw_world_elements(surface):
+    # Obtener mundo actual
+    current_world = world_manager.get_current()
+    if not current_world: return
+    
+    # 1. Dibujar Obstáculos
+    for obs in current_world.obstacles:
+        # Estilo visual de obstáculo (roca, árbol, bloque)
+        # Usamos un rect con textura simple o borde
+        
+        # Color base según tema (podríamos personalizarlo en World)
+        obs_color = COLORS.get('wall', (100, 100, 100))
+        
+        # Dibujar bloque 3D simple
+        pygame.draw.rect(surface, obs_color, obs, border_radius=4)
+        # Borde highlight
+        pygame.draw.rect(surface, (255, 255, 255, 50), obs, width=2, border_radius=4)
+        # Detalle interno (X o patrón)
+        pygame.draw.line(surface, (0,0,0,50), obs.topleft, obs.bottomright, 2)
+        
+    # 2. Dibujar Túneles
+    for tunnel in current_world.tunnels:
+        rect = tunnel['entry']
+        color = tunnel.get('color', (255, 0, 255))
+        
+        # Efecto de portal giratorio (simulado con círculos concéntricos)
+        center = rect.center
+        radius = rect.width // 2
+        
+        # Pulsación
+        pulse = (pygame.time.get_ticks() % 1000) / 1000.0
+        
+        pygame.draw.circle(surface, color, center, int(radius * pulse), width=2)
+        pygame.draw.circle(surface, color, center, int(radius * (1-pulse)), width=2)
+        
+        # Borde fijo
+        pygame.draw.rect(surface, color, rect, width=2, border_radius=10)
 
 def draw_grid(surface):
     # Cuadrícula visible pero sutil

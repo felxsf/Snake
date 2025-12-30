@@ -15,13 +15,27 @@ pygame.display.set_caption('Snake Moderno')
 clock = pygame.time.Clock()
 
 def get_random_food():
-    fx = round(random.randrange(PLAY_X_MIN, PLAY_X_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
-    fy = round(random.randrange(PLAY_Y_MIN, PLAY_Y_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
-    return fx, fy
+    current_world = ui.world_manager.get_current()
+    while True:
+        fx = round(random.randrange(PLAY_X_MIN, PLAY_X_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+        fy = round(random.randrange(PLAY_Y_MIN, PLAY_Y_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+        
+        # Validar colisión con obstáculos del mundo
+        if current_world:
+            rect = pygame.Rect(fx, fy, BLOCK_SIZE, BLOCK_SIZE)
+            if rect.collidelist(current_world.obstacles) != -1:
+                continue
+                
+        return fx, fy
 
 def gameLoop(speed):
     game_over = False
     game_close = False
+
+    # Obtener mundo actual y aplicar tema
+    current_world = ui.world_manager.get_current()
+    if current_world:
+        ui.theme_manager.apply_theme(current_world.theme_key)
 
     x1 = round((PLAY_X_MIN + PLAY_X_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
     y1 = round((PLAY_Y_MIN + PLAY_Y_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
@@ -80,6 +94,36 @@ def gameLoop(speed):
                     x1_change = 0
                     last_direction = 'DOWN'
 
+        # Lógica de Túneles (Teletransporte)
+        if current_world:
+            head_rect = pygame.Rect(x1, y1, BLOCK_SIZE, BLOCK_SIZE)
+            for tunnel in current_world.tunnels:
+                if head_rect.colliderect(tunnel['entry']):
+                    # Teletransportar
+                    x1, y1 = tunnel['exit']
+                    
+                    # Forzar dirección de salida
+                    new_dir = tunnel.get('exit_dir', 'RIGHT')
+                    last_direction = new_dir
+                    
+                    if new_dir == 'RIGHT':
+                        x1_change, y1_change = BLOCK_SIZE, 0
+                    elif new_dir == 'LEFT':
+                        x1_change, y1_change = -BLOCK_SIZE, 0
+                    elif new_dir == 'UP':
+                        x1_change, y1_change = 0, -BLOCK_SIZE
+                    elif new_dir == 'DOWN':
+                        x1_change, y1_change = 0, BLOCK_SIZE
+                        
+        # Lógica de Colisión con Obstáculos
+        if current_world:
+            head_rect = pygame.Rect(x1, y1, BLOCK_SIZE, BLOCK_SIZE)
+            # Usar collidelist para optimizar
+            if head_rect.collidelist(current_world.obstacles) != -1:
+                 # Determinar material (por ahora genérico 'wood' para obstáculos)
+                ui.play_physics_death_animation(dis, snake_List, last_direction, material='wood')
+                game_close = True
+
         if x1 >= PLAY_X_MAX or x1 < PLAY_X_MIN or y1 >= PLAY_Y_MAX or y1 < PLAY_Y_MIN:
             # Seleccionar material aleatorio o basado en nivel para probar
             # Para demostración, usaremos el definido en settings o aleatorio
@@ -96,6 +140,9 @@ def gameLoop(speed):
         
         # Grid eliminado visualmente, pero mantenemos la llamada por si queremos reactivarlo
         ui.draw_grid(dis) 
+        
+        # Dibujar elementos del mundo (Obstáculos, Túneles)
+        ui.draw_world_elements(dis)
         
         ui.draw_walls(dis)
         
@@ -145,10 +192,12 @@ def main_menu():
     main_screen = ui.MenuScreen("SNAKE", menu_manager)
     
     btn_play = ui.Button("Jugar", WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, "GOTO_PLAY", ui.draw_icon_play)
-    btn_settings = ui.Button("Ajustes", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, "GOTO_SETTINGS", ui.draw_icon_settings)
-    btn_exit = ui.Button("Salir", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, "EXIT", ui.draw_icon_quit)
+    btn_worlds = ui.Button("Mundos", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, "GOTO_WORLDS", ui.draw_icon_search)
+    btn_settings = ui.Button("Ajustes", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, "GOTO_SETTINGS", ui.draw_icon_settings)
+    btn_exit = ui.Button("Salir", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "EXIT", ui.draw_icon_quit)
     
     main_screen.add_component(btn_play)
+    main_screen.add_component(btn_worlds)
     main_screen.add_component(btn_settings)
     main_screen.add_component(btn_exit)
     
@@ -169,7 +218,7 @@ def main_menu():
     
     menu_manager.add_screen("play", play_screen)
     
-    # 3. Settings Screen
+    # 4. Settings Screen
     settings_screen = ui.MenuScreen("Ajustes", menu_manager)
     
     # Dropdown de Temas
@@ -191,6 +240,10 @@ def main_menu():
     settings_screen.add_component(btn_back_settings)
     
     menu_manager.add_screen("settings", settings_screen)
+
+    # 5. Worlds Selection Screen
+    world_screen = ui.WorldSelectScreen(menu_manager)
+    menu_manager.add_screen("worlds", world_screen)
     
     # Start
     menu_manager.switch_to("main")
@@ -231,10 +284,16 @@ def main_menu():
                     sys.exit()
                 elif res == "GOTO_PLAY":
                     menu_manager.switch_to("play")
+                elif res == "GOTO_WORLDS":
+                    menu_manager.switch_to("worlds")
                 elif res == "GOTO_SETTINGS":
                     menu_manager.switch_to("settings")
                 elif res == "BACK":
                     menu_manager.go_back()
+                elif res == "START_GAME":
+                    # Iniciar juego con mundo seleccionado (ya seteado en world_screen)
+                    gameLoop(15) # Default speed or dynamic
+                    menu_manager.switch_to("main")
                 elif isinstance(res, int): # Dificultad seleccionada
                     gameLoop(res)
                     # Al volver del juego, restaurar música o estado si fuera necesario
