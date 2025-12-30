@@ -1,5 +1,6 @@
 import pygame
 import time
+import random
 from settings import *
 
 # Inicializar módulo de fuentes por si acaso
@@ -57,12 +58,73 @@ class Button:
                 return self.action_value
         return None
 
+# --- Sistema de Partículas ---
+
+class Particle:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.vx = random.uniform(-2, 2)
+        self.vy = random.uniform(-2, 2)
+        self.life = 255
+        self.size = random.randint(2, 5)
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.life -= 10
+        self.size = max(0, self.size - 0.1)
+
+    def draw(self, surface):
+        if self.life > 0:
+            color = (*COLORS['particle'], int(self.life))
+            # Pygame < 2.0 doesn't support alpha in draw.circle directly without surface
+            # But we are using pygame-ce modern enough
+            s = pygame.Surface((int(self.size*2)+2, int(self.size*2)+2), pygame.SRCALPHA)
+            pygame.draw.circle(s, color, (int(self.size)+1, int(self.size)+1), int(self.size))
+            surface.blit(s, (int(self.x - self.size), int(self.y - self.size)))
+
+active_particles = []
+
+def spawn_eat_particles(x, y):
+    for _ in range(10):
+        active_particles.append(Particle(x + BLOCK_SIZE//2, y + BLOCK_SIZE//2))
+
+def update_and_draw_particles(surface):
+    for p in active_particles[:]:
+        p.update()
+        if p.life <= 0:
+            active_particles.remove(p)
+        else:
+            p.draw(surface)
+
 # --- Funciones de Dibujo ---
 
+def draw_background_gradient(surface):
+    # Crear un gradiente vertical
+    # Para optimizar, creamos una superficie de 1 pixel de ancho y la escalamos
+    gradient_surf = pygame.Surface((1, HEIGHT))
+    
+    top_color = COLORS['bg_gradient_top']
+    bottom_color = COLORS['bg_gradient_bottom']
+    
+    # Rellenar la superficie pixel a pixel (es solo 1xHEIGHT, es rápido)
+    for y in range(HEIGHT):
+        # Interpolación lineal
+        ratio = y / HEIGHT
+        r = int(top_color[0] * (1 - ratio) + bottom_color[0] * ratio)
+        g = int(top_color[1] * (1 - ratio) + bottom_color[1] * ratio)
+        b = int(top_color[2] * (1 - ratio) + bottom_color[2] * ratio)
+        gradient_surf.set_at((0, y), (r, g, b))
+        
+    # Escalar al ancho de la pantalla
+    gradient_surf = pygame.transform.scale(gradient_surf, (WIDTH, HEIGHT))
+    surface.blit(gradient_surf, (0, 0))
+
 def draw_ui_header(surface, score, high_score=0):
-    header_rect = pygame.Rect(0, 0, WIDTH, UI_HEIGHT)
-    pygame.draw.rect(surface, COLORS['background'], header_rect)
-    pygame.draw.line(surface, COLORS['border'], (0, UI_HEIGHT), (WIDTH, UI_HEIGHT), 2)
+    # Fondo transparente para el header (ya que el gradiente cubre todo)
+    # Solo dibujamos la línea separadora sutil
+    pygame.draw.line(surface, COLORS['border'], (0, UI_HEIGHT), (WIDTH, UI_HEIGHT), 1)
     
     score_text = f"SCORE: {score:04d}"
     text_surf = font_score.render(score_text, True, COLORS['text'])
@@ -71,34 +133,63 @@ def draw_ui_header(surface, score, high_score=0):
     surface.blit(text_surf, text_rect)
 
 def draw_walls(surface):
-    # Paredes
-    pygame.draw.rect(surface, COLORS['wall'], (0, UI_HEIGHT, WIDTH, WALL_THICKNESS))
-    pygame.draw.rect(surface, COLORS['wall'], (0, HEIGHT - WALL_THICKNESS, WIDTH, WALL_THICKNESS))
-    pygame.draw.rect(surface, COLORS['wall'], (0, UI_HEIGHT, WALL_THICKNESS, HEIGHT - UI_HEIGHT))
-    pygame.draw.rect(surface, COLORS['wall'], (WIDTH - WALL_THICKNESS, UI_HEIGHT, WALL_THICKNESS, HEIGHT - UI_HEIGHT))
+    # En lugar de bloques sólidos, dibujamos un borde brillante sutil
+    # que delimita el área de juego.
     
-    # Borde decorativo interior
-    inner_rect = pygame.Rect(WALL_THICKNESS, UI_HEIGHT + WALL_THICKNESS, 
-                             WIDTH - 2*WALL_THICKNESS, HEIGHT - UI_HEIGHT - 2*WALL_THICKNESS)
-    pygame.draw.rect(surface, COLORS['border'], inner_rect, width=2)
+    # Rectángulo del área de juego (borde externo de las paredes actuales)
+    # Pero queremos que las paredes sean invisibles o sutiles.
+    # Vamos a dibujar una línea "neon" o borde fino donde termina el área jugable.
+    
+    play_rect = pygame.Rect(PLAY_X_MIN, PLAY_Y_MIN, PLAY_X_MAX - PLAY_X_MIN, PLAY_Y_MAX - PLAY_Y_MIN)
+    
+    # Borde sutil
+    pygame.draw.rect(surface, (60, 60, 80), play_rect, width=1)
+    
+    # Esquinas redondeadas decorativas
+    corner_len = 15
+    corner_color = COLORS['snake_head'] # Usar color cyan para acento moderno
+    
+    # Top-Left
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN + corner_len, PLAY_Y_MIN), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN, PLAY_Y_MIN + corner_len), 2)
+    
+    # Top-Right
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX - corner_len, PLAY_Y_MIN), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX, PLAY_Y_MIN + corner_len), 2)
+    
+    # Bottom-Left
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN + corner_len, PLAY_Y_MAX), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN, PLAY_Y_MAX - corner_len), 2)
+    
+    # Bottom-Right
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX - corner_len, PLAY_Y_MAX), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX, PLAY_Y_MAX - corner_len), 2)
 
 def draw_grid(surface):
+    # Cuadrícula eliminada o muy sutil (puntos)
+    # Si queremos puntos sutiles:
     for x in range(PLAY_X_MIN, PLAY_X_MAX, BLOCK_SIZE):
-        pygame.draw.line(surface, COLORS['grid'], (x, PLAY_Y_MIN), (x, PLAY_Y_MAX))
-    for y in range(PLAY_Y_MIN, PLAY_Y_MAX, BLOCK_SIZE):
-        pygame.draw.line(surface, COLORS['grid'], (PLAY_X_MIN, y), (PLAY_X_MAX, y))
+        for y in range(PLAY_Y_MIN, PLAY_Y_MAX, BLOCK_SIZE):
+            # Dibujar un pixel muy tenue en las intersecciones
+            if x % (BLOCK_SIZE * 2) == 0 and y % (BLOCK_SIZE * 2) == 0: # Menos denso
+                surface.set_at((x, y), (255, 255, 255)) # White pixel
+                # Pero necesitamos alpha... set_at no maneja alpha blending con el fondo
+                # Mejor no dibujar nada para un look "limpio" total como pidió el usuario.
+                pass
+    pass
 
-def draw_snake_modern(surface, snake_list):
+def draw_snake_realistic(surface, snake_list):
     if not snake_list:
         return
         
-    # Sombra (Dibujar toda la serpiente desplazada)
+    # Superficie para sombra
     offset = 4
     shadow_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     
-    # Lógica para determinar dirección de la cabeza
+    # Datos de la cabeza
     head_x, head_y = snake_list[-1]
     
+    # Calcular dirección de la cabeza
     if len(snake_list) > 1:
         prev_x, prev_y = snake_list[-2]
         dx = head_x - prev_x
@@ -106,60 +197,110 @@ def draw_snake_modern(surface, snake_list):
     else:
         dx, dy = BLOCK_SIZE, 0
         
+    snake_len = len(snake_list)
+
     for i, (x, y) in enumerate(snake_list):
-        is_head = (i == len(snake_list) - 1)
+        is_head = (i == snake_len - 1)
+        is_tail = (i == 0)
         
         # Color base
-        color = COLORS['snake_head'] if is_head else COLORS['snake_body']
+        base_color = COLORS['snake_head'] if is_head else COLORS['snake_body']
         
-        # Rectángulo base
         rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
         
-        # Sombra
+        # Sombra en cada segmento (un poco difuminada visualmente al apilarse)
         shadow_rect = rect.move(offset, offset)
+        if is_tail:
+            # Cola más pequeña
+            shadow_rect.inflate_ip(-8, -8)
         pygame.draw.rect(shadow_surf, COLORS['shadow'], shadow_rect, border_radius=6)
 
+        # Dibujado del cuerpo
         if is_head:
-            # Cabeza redondeada
-            pygame.draw.rect(surface, color, rect, border_radius=8)
+            # Cabeza: Forma más orgánica (elipse modificada o rect redondeado)
+            pygame.draw.rect(surface, base_color, rect, border_radius=10)
             
             # Ojos
-            eye_radius = 3
+            eye_radius = 3.5
             pupil_radius = 1.5
             cx, cy = x + BLOCK_SIZE // 2, y + BLOCK_SIZE // 2
             
+            # Posición ojos según dirección
+            offset_eye = 5
+            offset_side = 4
+            
             if dx > 0: # Derecha
-                eye1, eye2 = (cx + 2, cy - 4), (cx + 2, cy + 4)
+                eye1 = (cx + offset_eye, cy - offset_side)
+                eye2 = (cx + offset_eye, cy + offset_side)
             elif dx < 0: # Izquierda
-                eye1, eye2 = (cx - 2, cy - 4), (cx - 2, cy + 4)
+                eye1 = (cx - offset_eye, cy - offset_side)
+                eye2 = (cx - offset_eye, cy + offset_side)
             elif dy < 0: # Arriba
-                eye1, eye2 = (cx - 4, cy - 2), (cx + 4, cy - 2)
+                eye1 = (cx - offset_side, cy - offset_eye)
+                eye2 = (cx + offset_side, cy - offset_eye)
             else: # Abajo
-                eye1, eye2 = (cx - 4, cy + 2), (cx + 4, cy + 2)
+                eye1 = (cx - offset_side, cy + offset_eye)
+                eye2 = (cx + offset_side, cy + offset_eye)
                 
             pygame.draw.circle(surface, COLORS['eye_white'], eye1, eye_radius)
             pygame.draw.circle(surface, COLORS['eye_white'], eye2, eye_radius)
             pygame.draw.circle(surface, COLORS['eye_pupil'], eye1, pupil_radius)
             pygame.draw.circle(surface, COLORS['eye_pupil'], eye2, pupil_radius)
             
-        else:
-            # Cuerpo conectado
-            if i < len(snake_list) - 1:
-                next_x, next_y = snake_list[i+1]
-                curr_rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
-                next_rect = pygame.Rect(next_x, next_y, BLOCK_SIZE, BLOCK_SIZE)
-                union_rect = curr_rect.union(next_rect)
-                
-                if x == next_x: # Vertical
-                    union_rect.inflate_ip(-4, 0)
-                else: # Horizontal
-                    union_rect.inflate_ip(0, -4)
-                    
-                pygame.draw.rect(surface, color, union_rect, border_radius=4)
-            else:
-                pygame.draw.rect(surface, color, rect.inflate(-4, -4), border_radius=4)
+            # Brillo en la cabeza (reflejo)
+            highlight_rect = pygame.Rect(x + 4, y + 4, BLOCK_SIZE//3, BLOCK_SIZE//3)
+            s_highlight = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
+            pygame.draw.ellipse(s_highlight, COLORS['highlight'], highlight_rect)
+            surface.blit(s_highlight, (0,0)) # Blit relative to surface? No, highlight_rect is absolute if we use draw directly
+            # Actually easier to draw direct to surface with alpha color
+            # But pygame.draw primitives don't support alpha color directly unless surface has alpha
+            # So we use a temp surface for the highlight dot
+            h_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
+            pygame.draw.ellipse(h_surf, COLORS['highlight'], (4, 4, 6, 6))
+            surface.blit(h_surf, (x, y))
 
-    # Aplicar sombras
+        elif is_tail:
+            # Cola: Se estrecha
+            tail_rect = rect.inflate(-6, -6)
+            pygame.draw.rect(surface, base_color, tail_rect, border_radius=5)
+        else:
+            # Segmento del cuerpo
+            # Conectar visualmente con el siguiente para fluidez
+            next_x, next_y = snake_list[i+1]
+            
+            curr_rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
+            next_rect = pygame.Rect(next_x, next_y, BLOCK_SIZE, BLOCK_SIZE)
+            union_rect = curr_rect.union(next_rect)
+            
+            # Estrechar para efecto "tubular"
+            if x == next_x: # Vertical
+                union_rect.inflate_ip(-4, 0)
+            else: # Horizontal
+                union_rect.inflate_ip(0, -4)
+                
+            pygame.draw.rect(surface, base_color, union_rect, border_radius=6)
+            
+            # --- Textura de Escamas ---
+            # Dibujar un pequeño patrón (diamante o círculo) en el centro
+            scale_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
+            cx, cy = BLOCK_SIZE // 2, BLOCK_SIZE // 2
+            # Patrón de escama: un rombo oscuro semitransparente
+            pts = [(cx, cy - 3), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)]
+            pygame.draw.polygon(scale_surf, COLORS['scales'], pts)
+            surface.blit(scale_surf, (x, y))
+            
+            # --- Brillo / Reflejo (Volumen 3D) ---
+            # Línea tenue blanca en la parte superior/izquierda para simular luz
+            shine_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
+            if x == next_x: # Vertical
+                # Brillo a la izquierda
+                pygame.draw.line(shine_surf, COLORS['highlight'], (4, 0), (4, BLOCK_SIZE), 2)
+            else: # Horizontal
+                # Brillo arriba
+                pygame.draw.line(shine_surf, COLORS['highlight'], (0, 4), (BLOCK_SIZE, 4), 2)
+            surface.blit(shine_surf, (x, y))
+
+    # Aplicar sombras al fondo (primero)
     surface.blit(shadow_surf, (0, 0))
 
 def draw_food(surface, x, y):

@@ -2,6 +2,8 @@
 # Paleta de Colores (Tema Nord / Moderno)
 COLORS = {
     'background': (30, 30, 46),      # Dark Blue-Grey
+    'bg_gradient_top': (30, 30, 46), # Top gradient color
+    'bg_gradient_bottom': (15, 15, 23), # Darker bottom color
     'grid': (40, 40, 60),            # Lighter grid lines
     'snake_head': (139, 233, 253),   # Cyan
     'snake_body': (98, 114, 164),    # Muted Purple/Blue
@@ -14,9 +16,12 @@ COLORS = {
     'button_hover': (98, 114, 164),  # Button hover
     'button_active': (139, 233, 253), # Button active/selected
     'wall': (68, 71, 90),            # Wall color
-    'shadow': (0, 0, 0, 100),        # Shadow color
+    'shadow': (0, 0, 0, 80),         # Shadow color
     'eye_white': (255, 255, 255),
-    'eye_pupil': (0, 0, 0)
+    'eye_pupil': (0, 0, 0),
+    'scales': (0, 0, 0, 50),         # Scales pattern (dark semi-transparent)
+    'highlight': (255, 255, 255, 60),# Shine/Reflection
+    'particle': (255, 255, 255)      # Particle effect
 }
 
 # Dimensiones Generales

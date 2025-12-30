@@ -33,6 +33,9 @@ def gameLoop(speed):
     Length_of_snake = 1
 
     foodx, foody = get_random_food()
+    
+    # Limpiar partículas al iniciar
+    ui.active_particles.clear()
 
     while not game_over:
 
@@ -77,12 +80,25 @@ def gameLoop(speed):
         x1 += x1_change
         y1 += y1_change
         
-        dis.fill(COLORS['background'])
+        # Fondo Gradiente Moderno
+        ui.draw_background_gradient(dis)
         
-        ui.draw_grid(dis)
+        # Grid eliminado visualmente, pero mantenemos la llamada por si queremos reactivarlo
+        # ui.draw_grid(dis) 
+        
         ui.draw_walls(dis)
-        ui.draw_ui_header(dis, Length_of_snake - 1)
+        
+        # Renderizado moderno de la serpiente
+        ui.draw_snake_realistic(dis, snake_List)
+        
+        # Dibujar comida
         ui.draw_food(dis, foodx, foody)
+        
+        # Partículas (efecto comer)
+        ui.update_and_draw_particles(dis)
+        
+        # UI Header (al final para estar encima)
+        ui.draw_ui_header(dis, Length_of_snake - 1)
         
         snake_Head = []
         snake_Head.append(x1)
@@ -96,12 +112,11 @@ def gameLoop(speed):
                 ui.play_death_animation(dis, snake_List)
                 game_close = True
 
-        # Usar la función de renderizado moderno desde ui
-        ui.draw_snake_modern(dis, snake_List)
-
         pygame.display.update()
 
         if x1 == foodx and y1 == foody:
+            # Generar efecto visual de comer
+            ui.spawn_eat_particles(foodx, foody)
             foodx, foody = get_random_food()
             Length_of_snake += 1
 
@@ -125,7 +140,8 @@ def main_menu():
     btn_medium.is_selected = True
     
     while menu_running:
-        dis.fill(COLORS['background'])
+        # Fondo Gradiente Moderno
+        ui.draw_background_gradient(dis)
         
         # Título y subtítulo
         title = ui.font_title.render("SNAKE", True, COLORS['snake_head'])
