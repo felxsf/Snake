@@ -21,7 +21,8 @@ COLORS = {
     'border': (51, 51, 51),          # #333333
     'button_bg': (68, 71, 90),       # Button default
     'button_hover': (98, 114, 164),  # Button hover
-    'button_active': (139, 233, 253) # Button active/selected
+    'button_active': (139, 233, 253), # Button active/selected
+    'wall': (68, 71, 90)             # Wall color
 }
 
 # Dimensiones
@@ -29,6 +30,16 @@ WIDTH = 800
 HEIGHT = 600
 BLOCK_SIZE = 20
 DEFAULT_SPEED = 15
+
+# Dimensiones UI
+UI_HEIGHT = 60 # Altura de la barra superior
+WALL_THICKNESS = 20 # Grosor de las paredes
+
+# Área de Juego (Playable Area)
+PLAY_X_MIN = WALL_THICKNESS
+PLAY_X_MAX = WIDTH - WALL_THICKNESS
+PLAY_Y_MIN = UI_HEIGHT + WALL_THICKNESS
+PLAY_Y_MAX = HEIGHT - WALL_THICKNESS
 
 # Configuración de Pantalla
 dis = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -46,7 +57,7 @@ def get_font(size, bold=False):
             continue
     return pygame.font.Font(None, size)
 
-font_score = get_font(28, bold=True)
+font_score = get_font(35, bold=True) # Más grande para el header
 font_title = get_font(60, bold=True)
 font_msg = get_font(30)
 font_button = get_font(35, bold=True)
@@ -95,44 +106,56 @@ class Button:
 
 # --- Funciones de Dibujo ---
 
+def draw_ui_header(score, high_score=0):
+    # Fondo del header
+    header_rect = pygame.Rect(0, 0, WIDTH, UI_HEIGHT)
+    pygame.draw.rect(dis, COLORS['background'], header_rect)
+    pygame.draw.line(dis, COLORS['border'], (0, UI_HEIGHT), (WIDTH, UI_HEIGHT), 2)
+    
+    # Texto de Puntuación
+    score_text = f"SCORE: {score:04d}"
+    text_surf = font_score.render(score_text, True, COLORS['text'])
+    text_rect = text_surf.get_rect(center=(WIDTH // 2, UI_HEIGHT // 2))
+    
+    # Animación simple (brillo) si acaba de comer (lógica simplificada visual)
+    # Aquí podríamos añadir efectos más complejos si pasamos un estado
+    
+    dis.blit(text_surf, text_rect)
+
+def draw_walls():
+    # Pared Superior (Debajo del UI)
+    pygame.draw.rect(dis, COLORS['wall'], (0, UI_HEIGHT, WIDTH, WALL_THICKNESS))
+    # Pared Inferior
+    pygame.draw.rect(dis, COLORS['wall'], (0, HEIGHT - WALL_THICKNESS, WIDTH, WALL_THICKNESS))
+    # Pared Izquierda
+    pygame.draw.rect(dis, COLORS['wall'], (0, UI_HEIGHT, WALL_THICKNESS, HEIGHT - UI_HEIGHT))
+    # Pared Derecha
+    pygame.draw.rect(dis, COLORS['wall'], (WIDTH - WALL_THICKNESS, UI_HEIGHT, WALL_THICKNESS, HEIGHT - UI_HEIGHT))
+    
+    # Bordes decorativos para las paredes (interior)
+    inner_rect = pygame.Rect(WALL_THICKNESS, UI_HEIGHT + WALL_THICKNESS, 
+                             WIDTH - 2*WALL_THICKNESS, HEIGHT - UI_HEIGHT - 2*WALL_THICKNESS)
+    pygame.draw.rect(dis, COLORS['border'], inner_rect, width=2)
+
 def draw_grid():
-    for x in range(0, WIDTH, BLOCK_SIZE):
-        pygame.draw.line(dis, COLORS['grid'], (x, 0), (x, HEIGHT))
-    for y in range(0, HEIGHT, BLOCK_SIZE):
-        pygame.draw.line(dis, COLORS['grid'], (0, y), (WIDTH, y))
+    # Grid solo dentro del área jugable
+    for x in range(PLAY_X_MIN, PLAY_X_MAX, BLOCK_SIZE):
+        pygame.draw.line(dis, COLORS['grid'], (x, PLAY_Y_MIN), (x, PLAY_Y_MAX))
+    for y in range(PLAY_Y_MIN, PLAY_Y_MAX, BLOCK_SIZE):
+        pygame.draw.line(dis, COLORS['grid'], (PLAY_X_MIN, y), (PLAY_X_MAX, y))
 
 def draw_snake(snake_list):
     for i, (x, y) in enumerate(snake_list):
-        # Color diferente para la cabeza
         color = COLORS['snake_head'] if i == len(snake_list) - 1 else COLORS['snake_body']
-        
-        # Dibujar rectángulo redondeado con borde
         rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
         pygame.draw.rect(dis, color, rect.inflate(-2, -2), border_radius=6)
-        
-        # Borde decorativo para cada segmento (opcional, pero consistente con el estilo)
-        # pygame.draw.rect(dis, COLORS['border'], rect.inflate(-2, -2), width=1, border_radius=6)
 
 def draw_food(x, y):
-    # Efecto de brillo
     glow_surface = pygame.Surface((BLOCK_SIZE * 2, BLOCK_SIZE * 2), pygame.SRCALPHA)
     pygame.draw.circle(glow_surface, (*COLORS['food'], 50), (BLOCK_SIZE, BLOCK_SIZE), BLOCK_SIZE)
     dis.blit(glow_surface, (x - BLOCK_SIZE//2, y - BLOCK_SIZE//2))
-    
-    # Comida principal
     center = (int(x + BLOCK_SIZE/2), int(y + BLOCK_SIZE/2))
     pygame.draw.circle(dis, COLORS['food'], center, int(BLOCK_SIZE/2 - 2))
-
-def draw_score(score):
-    score_text = font_score.render(f"Puntuación: {score}", True, COLORS['text'])
-    bg_rect = score_text.get_rect(topleft=(20, 20))
-    bg_rect.inflate_ip(30, 20)
-    
-    # Fondo con borde decorativo
-    pygame.draw.rect(dis, COLORS['score_bg'], bg_rect, border_radius=8)
-    pygame.draw.rect(dis, COLORS['border'], bg_rect, width=2, border_radius=8)
-    
-    dis.blit(score_text, (35, 30))
 
 def draw_game_over(score):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -140,7 +163,7 @@ def draw_game_over(score):
     dis.blit(overlay, (0, 0))
     
     title = font_title.render("¡Juego Terminado!", True, COLORS['food'])
-    score_msg = font_msg.render(f"Puntuación Final: {score}", True, COLORS['text'])
+    score_msg = font_msg.render(f"Puntuación Final: {score:04d}", True, COLORS['text'])
     restart_msg = font_msg.render("Presiona C para continuar o Q para Menú", True, COLORS['snake_head'])
     
     title_rect = title.get_rect(center=(WIDTH/2, HEIGHT/3))
@@ -157,7 +180,6 @@ def main_menu():
     menu_running = True
     selected_speed = 15
     
-    # Crear botones
     btn_width = 200
     btn_height = 60
     center_x = WIDTH // 2 - btn_width // 2
@@ -168,14 +190,11 @@ def main_menu():
     btn_hard = Button("Difícil", center_x, start_y + 160, btn_width, btn_height, 25)
     
     buttons = [btn_easy, btn_medium, btn_hard]
-    
-    # Pre-seleccionar medio
     btn_medium.is_selected = True
     
     while menu_running:
         dis.fill(COLORS['background'])
         
-        # Título
         title = font_title.render("SNAKE", True, COLORS['snake_head'])
         title_rect = title.get_rect(center=(WIDTH/2, HEIGHT/4))
         dis.blit(title, title_rect)
@@ -189,17 +208,13 @@ def main_menu():
                 pygame.quit()
                 sys.exit()
             
-            # Manejar eventos de botones
             for btn in buttons:
                 res = btn.handle_event(event)
                 if res:
                     selected_speed = res
-                    # Marcar solo el seleccionado
                     for b in buttons: b.is_selected = False
                     btn.is_selected = True
-                    # Iniciar juego
                     gameLoop(selected_speed)
-                    # Al volver del juego, restaurar menú
                     menu_running = True
         
         for btn in buttons:
@@ -214,8 +229,9 @@ def gameLoop(speed):
     game_over = False
     game_close = False
 
-    x1 = WIDTH / 2
-    y1 = HEIGHT / 2
+    # Posición inicial (centro del área jugable)
+    x1 = round((PLAY_X_MIN + PLAY_X_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
+    y1 = round((PLAY_Y_MIN + PLAY_Y_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
 
     x1_change = 0
     y1_change = 0
@@ -223,8 +239,13 @@ def gameLoop(speed):
     snake_List = []
     Length_of_snake = 1
 
-    foodx = round(random.randrange(0, WIDTH - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
-    foody = round(random.randrange(0, HEIGHT - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+    # Función para generar comida dentro del área válida
+    def get_random_food():
+        fx = round(random.randrange(PLAY_X_MIN, PLAY_X_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+        fy = round(random.randrange(PLAY_Y_MIN, PLAY_Y_MAX - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+        return fx, fy
+
+    foodx, foody = get_random_food()
 
     while not game_over:
 
@@ -236,7 +257,7 @@ def gameLoop(speed):
                     if event.key == pygame.K_q:
                         game_over = True
                         game_close = False
-                        return # Volver al menú
+                        return 
                     if event.key == pygame.K_c:
                         gameLoop(speed)
                         return
@@ -246,7 +267,7 @@ def gameLoop(speed):
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                game_over = True # Volver al menú
+                game_over = True
                 return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_LEFT and x1_change == 0:
@@ -262,18 +283,18 @@ def gameLoop(speed):
                     y1_change = BLOCK_SIZE
                     x1_change = 0
 
-        if x1 >= WIDTH or x1 < 0 or y1 >= HEIGHT or y1 < 0:
+        # Verificar colisión con paredes (Límites del área jugable)
+        if x1 >= PLAY_X_MAX or x1 < PLAY_X_MIN or y1 >= PLAY_Y_MAX or y1 < PLAY_Y_MIN:
             game_close = True
         
         x1 += x1_change
         y1 += y1_change
         
         dis.fill(COLORS['background'])
+        
         draw_grid()
-        
-        # Dibujar borde del área de juego
-        pygame.draw.rect(dis, COLORS['border'], (0, 0, WIDTH, HEIGHT), width=2)
-        
+        draw_walls()
+        draw_ui_header(Length_of_snake - 1)
         draw_food(foodx, foody)
         
         snake_Head = []
@@ -288,13 +309,11 @@ def gameLoop(speed):
                 game_close = True
 
         draw_snake(snake_List)
-        draw_score(Length_of_snake - 1)
 
         pygame.display.update()
 
         if x1 == foodx and y1 == foody:
-            foodx = round(random.randrange(0, WIDTH - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
-            foody = round(random.randrange(0, HEIGHT - BLOCK_SIZE) / BLOCK_SIZE) * BLOCK_SIZE
+            foodx, foody = get_random_food()
             Length_of_snake += 1
 
         clock.tick(speed)
