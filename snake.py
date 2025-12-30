@@ -3,6 +3,7 @@ import time
 import random
 import sys
 import os
+import json
 from settings import *
 import ui
 
@@ -16,6 +17,7 @@ pygame.display.set_caption('Snake Moderno')
 clock = pygame.time.Clock()
 
 HIGHSCORE_FILE = "highscore.txt"
+HIGHSCORE_FILE_JSON = "highscores.json"
 
 def load_highscore():
     if os.path.exists(HIGHSCORE_FILE):
@@ -29,6 +31,45 @@ def load_highscore():
 def save_highscore(score):
     with open(HIGHSCORE_FILE, "w") as f:
         f.write(str(score))
+
+def load_world_highscores():
+    if os.path.exists(HIGHSCORE_FILE_JSON):
+        try:
+            with open(HIGHSCORE_FILE_JSON, "r") as f:
+                return json.load(f)
+        except:
+            return {}
+    return {}
+
+def save_world_highscore(world_name, level_name, score):
+    scores = load_world_highscores()
+    
+    if world_name not in scores:
+        scores[world_name] = {}
+    elif not isinstance(scores[world_name], dict):
+        # Legacy format detected (resetting to support new structure)
+        scores[world_name] = {}
+        
+    if level_name not in scores[world_name]:
+        scores[world_name][level_name] = {"last": 0, "max": 0}
+    
+    # Update last score
+    scores[world_name][level_name]["last"] = score
+    
+    # Update max score if higher
+    if score > scores[world_name][level_name]["max"]:
+        scores[world_name][level_name]["max"] = score
+        
+    try:
+        with open(HIGHSCORE_FILE_JSON, "w") as f:
+            json.dump(scores, f)
+    except Exception as e:
+        print(f"Error saving highscore: {e}")
+
+def get_difficulty_name(speed):
+    if speed <= 10: return "Fácil"
+    if speed <= 15: return "Medio"
+    return "Difícil"
 
 def get_random_food():
     current_world = ui.world_manager.get_current()
@@ -52,7 +93,13 @@ def gameLoop(speed):
     current_world = ui.world_manager.get_current()
     if current_world:
         ui.theme_manager.apply_theme(current_world.theme_key)
+        # Regenerar características aleatorias (ej. túneles) si aplica
+        if hasattr(current_world, 'regenerate_features'):
+            current_world.regenerate_features()
 
+    current_speed = speed
+    difficulty_name = get_difficulty_name(speed)
+    
     x1 = round((PLAY_X_MIN + PLAY_X_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
     y1 = round((PLAY_Y_MIN + PLAY_Y_MAX) / 2 / BLOCK_SIZE) * BLOCK_SIZE
 
@@ -73,21 +120,58 @@ def gameLoop(speed):
     # Flag for high score check
     checked_highscore = False
 
+    # Load world specific highscore for display
+    world_max_score = 0
+    if current_world:
+        all_scores = load_world_highscores()
+        if current_world.name in all_scores and difficulty_name in all_scores[current_world.name]:
+             # Handle legacy format if exists, though we overwrote it, let's be safe or just access new structure
+             # Assuming new structure based on save_world_highscore
+             entry = all_scores[current_world.name][difficulty_name]
+             if isinstance(entry, dict):
+                 world_max_score = entry.get("max", 0)
+             else:
+                 world_max_score = 0 # Legacy format ignored/reset implicitly
+
+    # Timer for tunnel regeneration
+    last_tunnel_change = pygame.time.get_ticks()
+    TUNNEL_CHANGE_INTERVAL = 10000 # 10 seconds
+
     while not game_over:
+
+        # Regenerar túneles dinámicamente si el mundo lo permite
+        if current_world and current_world.random_tunnels:
+            now = pygame.time.get_ticks()
+            if now - last_tunnel_change > TUNNEL_CHANGE_INTERVAL:
+                current_world.regenerate_features(snake_List, (foodx, foody))
+                last_tunnel_change = now
+                # Opcional: Podríamos añadir un sonido o efecto visual aquí
 
         while game_close:
             if not checked_highscore:
                 current_score = Length_of_snake - 1
+                
+                # Global Highscore (Legacy/Global)
                 high_score = load_highscore()
                 if current_score > high_score:
                     high_score = current_score
                     save_highscore(high_score)
                 
-                # Check for unlocks
+                # World Specific Highscore with Levels
+                if current_world:
+                    save_world_highscore(current_world.name, difficulty_name, current_score)
+                    # Update local max score variable for display if we beat it
+                    if current_score > world_max_score:
+                        world_max_score = current_score
+
+                # Check for unlocks (using global high score for now, or maybe world specific?)
+                # Assuming unlocks are based on global progress or previous world progress.
+                # Keeping global high_score for unlock_check as per previous logic for now.
                 ui.world_manager.unlock_check(high_score)
                 checked_highscore = True
             
-            ui.draw_game_over(dis, Length_of_snake - 1)
+            # Pass world/level max score for display if needed, or just current
+            ui.draw_game_over(dis, Length_of_snake - 1, world_max_score)
             
             for event in pygame.event.get():
                 if event.type == pygame.KEYDOWN:
@@ -169,7 +253,7 @@ def gameLoop(speed):
         ui.draw_background_gradient(dis)
         
         # Grid eliminado visualmente, pero mantenemos la llamada por si queremos reactivarlo
-        ui.draw_grid(dis) 
+        # ui.draw_grid(dis) 
         
         # Dibujar elementos del mundo (Obstáculos, Túneles)
         ui.draw_world_elements(dis)
@@ -186,7 +270,7 @@ def gameLoop(speed):
         ui.update_and_draw_particles(dis)
         
         # UI Header (al final para estar encima)
-        ui.draw_ui_header(dis, Length_of_snake - 1)
+        ui.draw_ui_header(dis, Length_of_snake - 1, world_max_score)
         
         snake_Head = []
         snake_Head.append(x1)
@@ -208,16 +292,20 @@ def gameLoop(speed):
             ui.spawn_eat_particles(foodx, foody)
             foodx, foody = get_random_food()
             Length_of_snake += 1
+            current_speed += 0.5 # Aumentar velocidad gradualmente
 
-        clock.tick(speed)
+        clock.tick(current_speed)
 
 def main_menu():
+    print("Iniciando main_menu...")
     # Inicializar sistemas
     ui.sprite_manager.init_sprites()
+    print("Sprites inicializados")
     
     # --- Configuración del Sistema de Menús ---
     menu_manager = ui.MenuManager()
     dashboard = ui.DashboardLayout(menu_manager)
+    print("Dashboard creado")
     
     # Constantes para el área de contenido (Dashboard)
     CONTENT_WIDTH = WIDTH - 220 # Ajustado al ancho del Sidebar
@@ -271,7 +359,9 @@ def main_menu():
     
     # Inicializar Highscore
     current_hs = load_highscore()
-    world_screen.update_highscore(current_hs)
+    world_scores = load_world_highscores()
+    world_screen.update_highscores(world_scores, current_hs)
+    
     # Check unlocks initially too (in case file was edited or previous run)
     ui.world_manager.unlock_check(current_hs)
     
@@ -281,6 +371,7 @@ def main_menu():
     menu_manager.switch_to("main")
     
     menu_running = True
+    print("Entrando al loop del menú")
     
     while menu_running:
         # Actualizar highscore si regresamos del juego
@@ -288,7 +379,8 @@ def main_menu():
         # Mejor hacerlo cuando regresamos de gameLoop, pero aquí estamos en el loop principal.
         # gameLoop bloquea, así que al volver aquí, actualizamos.
         current_hs = load_highscore()
-        world_screen.update_highscore(current_hs)
+        world_scores = load_world_highscores()
+        world_screen.update_highscores(world_scores, current_hs)
         
         # Fondo y Dashboard se dibujan juntos en dashboard.draw()
         # ui.draw_background_gradient(dis) # Ahora está en dashboard.draw para capas correctas
@@ -333,4 +425,9 @@ def main_menu():
         clock.tick(60)
 
 if __name__ == "__main__":
-    main_menu()
+    try:
+        main_menu()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        # input("Press Enter to exit...")

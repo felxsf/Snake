@@ -421,6 +421,7 @@ class WorldSelectScreen(MenuScreen):
         super().__init__("Mundos", manager)
         self.world_ids = list(world_manager.worlds.keys())
         self.current_idx = 0
+        self.selected_difficulty = "Medio" # Default
         
         cx, cy = width//2, height//2
         
@@ -428,16 +429,23 @@ class WorldSelectScreen(MenuScreen):
         self.btn_prev = Button("<", cx - 250, cy, 50, 50, "PREV_WORLD")
         self.btn_next = Button(">", cx + 200, cy, 50, 50, "NEXT_WORLD")
         self.btn_play = Button("Jugar", cx - 100, cy + 150, 200, 50, "PLAY_WORLD", draw_icon_play)
-        # Back button position might need adjustment if sidebar exists, but 50,50 is fine
-        self.btn_back = Button("Volver", 20, 20, 100, 40, "BACK", draw_icon_back)
+        
+        # Selectores de Dificultad (Botones pequeños dentro de la tarjeta o debajo)
+        # Posición se ajustará en draw
+        self.btn_easy = Button("Fácil", cx - 120, cy + 80, 70, 30, "DIFF_EASY")
+        self.btn_med = Button("Medio", cx - 35, cy + 80, 70, 30, "DIFF_MED")
+        self.btn_hard = Button("Difícil", cx + 50, cy + 80, 70, 30, "DIFF_HARD")
         
         self.add_component(self.btn_prev)
         self.add_component(self.btn_next)
         self.add_component(self.btn_play)
-        # self.add_component(self.btn_back) # Sidebar handles navigation often, but we keep it for now
+        self.add_component(self.btn_easy)
+        self.add_component(self.btn_med)
+        self.add_component(self.btn_hard)
         
-    def update_highscore(self, score):
-        self.current_highscore = score
+    def update_highscores(self, scores, global_score=0):
+        self.world_scores = scores
+        self.global_score = global_score
 
     def draw(self, surface):
         super().draw(surface) # Dibuja título y componentes
@@ -449,7 +457,7 @@ class WorldSelectScreen(MenuScreen):
         world = world_manager.worlds[w_id]
         
         # --- Tarjeta de Información ---
-        card_w, card_h = 380, 260
+        card_w, card_h = 380, 300 # Aumentado para acomodar más info
         card_rect = pygame.Rect(w//2 - card_w//2, h//2 - card_h//2, card_w, card_h)
         
         # Usar colores específicos de tarjeta
@@ -459,7 +467,18 @@ class WorldSelectScreen(MenuScreen):
         pygame.draw.rect(surface, c_bg, card_rect, border_radius=15)
         pygame.draw.rect(surface, c_border, card_rect, width=2, border_radius=15)
         
-        # Icono de candado si está bloqueado (fondo)
+        # Actualizar posición de botones de dificultad relativos a la tarjeta
+        cx, cy = w//2, h//2
+        self.btn_easy.rect.topleft = (cx - 120, card_rect.top + 130)
+        self.btn_med.rect.topleft = (cx - 35, card_rect.top + 130)
+        self.btn_hard.rect.topleft = (cx + 50, card_rect.top + 130)
+        
+        # Highlight selected difficulty
+        self.btn_easy.is_selected = (self.selected_difficulty == "Fácil")
+        self.btn_med.is_selected = (self.selected_difficulty == "Medio")
+        self.btn_hard.is_selected = (self.selected_difficulty == "Difícil")
+        
+        # Icono de candado si está bloqueado
         if world.locked:
             lock_center = (card_rect.right - 40, card_rect.top + 40)
             lock_rect = pygame.Rect(lock_center[0]-15, lock_center[1]-15, 30, 30)
@@ -480,45 +499,72 @@ class WorldSelectScreen(MenuScreen):
             surface.blit(desc_surf, desc_rect)
             y_off += 25
             
-        # Dificultad
-        diff_text = "Dificultad: " + "★" * world.difficulty + "☆" * (5 - world.difficulty)
-        diff_surf = font_msg.render(diff_text, True, (255, 200, 50))
-        diff_rect = diff_surf.get_rect(center=(w//2, card_rect.top + 130))
-        surface.blit(diff_surf, diff_rect)
+        # Label Dificultad
+        diff_label = font_msg.render("Nivel / Dificultad:", True, COLORS['text'])
+        diff_rect = diff_label.get_rect(center=(w//2, card_rect.top + 115))
+        surface.blit(diff_label, diff_rect)
         
-        # Estado y Progreso
+        # Obtener Stats para dificultad seleccionada
+        current_stats = {"last": 0, "max": 0}
+        if hasattr(self, 'world_scores') and world.name in self.world_scores:
+            world_data = self.world_scores[world.name]
+            # Check for new dict format
+            if isinstance(world_data, dict):
+                if self.selected_difficulty in world_data:
+                    entry = world_data[self.selected_difficulty]
+                    if isinstance(entry, dict):
+                        current_stats = entry
+                    else:
+                        # Legacy or simple format
+                        current_stats["max"] = entry
+            else:
+                # Legacy format (int) - ignore for specific difficulty view
+                pass
+        
+        # Mostrar Estadísticas
+        stats_y = card_rect.top + 180
+        
+        # Last Score
+        last_text = f"Última: {current_stats.get('last', 0)}"
+        last_surf = font_msg.render(last_text, True, COLORS.get('text', (200,200,200)))
+        last_rect = last_surf.get_rect(center=(w//2 - 80, stats_y))
+        surface.blit(last_surf, last_rect)
+        
+        # Max Score
+        max_text = f"Máxima: {current_stats.get('max', 0)}"
+        max_surf = font_msg.render(max_text, True, COLORS.get('snake_body', (100, 255, 100)))
+        max_rect = max_surf.get_rect(center=(w//2 + 80, stats_y))
+        surface.blit(max_surf, max_rect)
+        
+        # Estado y Progreso de Desbloqueo (Global)
         if world.locked:
             status_text = "BLOQUEADO"
             status_color = COLORS.get('locked_text', (255, 50, 50))
             
-            # Barra de progreso
-            if hasattr(self, 'current_highscore') and world.unlock_score > 0:
-                progress = min(1.0, self.current_highscore / world.unlock_score)
+            current_progress = getattr(self, 'global_score', 0)
+            if world.unlock_score > 0:
+                progress = min(1.0, current_progress / world.unlock_score)
                 bar_w, bar_h = 200, 10
                 bar_x = w//2 - bar_w//2
                 bar_y = card_rect.bottom - 70
                 
-                # Background
                 pygame.draw.rect(surface, COLORS.get('progress_bar_bg', (40,40,60)), (bar_x, bar_y, bar_w, bar_h), border_radius=5)
-                # Fill
                 fill_w = int(bar_w * progress)
                 if fill_w > 0:
                     pygame.draw.rect(surface, COLORS.get('progress_bar_fill', (100,200,255)), (bar_x, bar_y, fill_w, bar_h), border_radius=5)
                 
-                # Texto de progreso
-                prog_text = f"{self.current_highscore}/{world.unlock_score} pts"
+                prog_text = f"{current_progress}/{world.unlock_score} pts (Global)"
                 prog_surf = font_msg.render(prog_text, True, COLORS['text'])
                 prog_rect = prog_surf.get_rect(center=(w//2, bar_y - 15))
                 surface.blit(prog_surf, prog_rect)
             else:
-                req_text = f"Requiere {world.unlock_score} pts en nivel anterior"
+                req_text = f"Requiere {world.unlock_score} pts"
                 req_surf = font_button.render(req_text, True, status_color)
                 req_rect = req_surf.get_rect(center=(w//2, card_rect.bottom - 60))
                 surface.blit(req_surf, req_rect)
             
             self.btn_play.text = "Bloqueado"
-            self.btn_play.is_selected = True # Visual feedback disabled-ish
-            # Cambiar color de botón temporalmente?
+            self.btn_play.is_selected = True 
         else:
             status_text = "DESBLOQUEADO"
             status_color = COLORS.get('unlocked_text', (50, 255, 50))
@@ -534,12 +580,18 @@ class WorldSelectScreen(MenuScreen):
         
         if res == "PREV_WORLD":
             self.current_idx = (self.current_idx - 1) % len(self.world_ids)
-            # Preview theme change? Maybe apply theme temporarily?
-            # world_manager.set_world(self.world_ids[self.current_idx])
-            # theme_manager.apply_theme(world_manager.get_current().theme_key)
             return None
         elif res == "NEXT_WORLD":
             self.current_idx = (self.current_idx + 1) % len(self.world_ids)
+            return None
+        elif res == "DIFF_EASY":
+            self.selected_difficulty = "Fácil"
+            return None
+        elif res == "DIFF_MED":
+            self.selected_difficulty = "Medio"
+            return None
+        elif res == "DIFF_HARD":
+            self.selected_difficulty = "Difícil"
             return None
         elif res == "PLAY_WORLD":
             w_id = self.world_ids[self.current_idx]
@@ -548,7 +600,12 @@ class WorldSelectScreen(MenuScreen):
                 world_manager.set_world(w_id)
                 # Aplicar tema del mundo
                 theme_manager.apply_theme(world.theme_key)
-                return "START_GAME"
+                # Determinar velocidad basada en dificultad seleccionada
+                speed = 15
+                if self.selected_difficulty == "Fácil": speed = 10
+                elif self.selected_difficulty == "Medio": speed = 15
+                elif self.selected_difficulty == "Difícil": speed = 25
+                return speed # Return int to trigger gameLoop with speed
         
         return res
 
@@ -995,17 +1052,25 @@ def draw_background_gradient(surface):
     pygame.draw.polygon(wave_surf, wave_color, points)
     surface.blit(wave_surf, (0,0))
     
-    # --- Patrón Sutil (Hexagon/Grid Overlay) ---
+    # --- Efecto Bokeh (Orbes flotantes) ---
     # Dibujar patrón si no es Retro (Retro es plano)
     if theme_manager.current_theme_name != 'Retro':
-        pattern_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        # Dibujar puntos dispersos o trama
-        for x in range(0, WIDTH, 40):
-            for y in range(0, HEIGHT, 40):
-                # Offset filas alternas
-                off_x = 20 if (y // 40) % 2 == 0 else 0
-                pygame.draw.circle(pattern_surf, (255, 255, 255, 3), (x + off_x, y), 2)
-        surface.blit(pattern_surf, (0,0))
+        # Usamos el tiempo para mover orbes suavemente
+        t_slow = t * 0.5
+        
+        # 3 Orbes grandes de luz suave
+        orbs = [
+            (WIDTH * 0.3 + math.sin(t_slow * 0.7) * 50, HEIGHT * 0.3 + math.cos(t_slow * 0.5) * 50, 150, (255, 255, 255, 5)),
+            (WIDTH * 0.7 + math.sin(t_slow * 0.6 + 2) * 60, HEIGHT * 0.6 + math.cos(t_slow * 0.4) * 60, 200, (255, 255, 255, 3)),
+            (WIDTH * 0.5 + math.sin(t_slow * 0.3 + 4) * 100, HEIGHT * 0.8 + math.cos(t_slow * 0.2) * 40, 180, (255, 255, 255, 4))
+        ]
+        
+        orb_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        for ox, oy, rad, col in orbs:
+            # Dibujar circulo relleno
+            pygame.draw.circle(orb_surf, col, (int(ox), int(oy)), rad)
+            
+        surface.blit(orb_surf, (0,0))
 
 def draw_ui_header(surface, score, high_score=0):
     # Panel superior semi-transparente
@@ -1236,21 +1301,29 @@ def draw_food(surface, x, y):
     # Brillo especular
     pygame.draw.circle(surface, (255, 255, 255, 180), (center[0] - core_size//3, center[1] - core_size//3), core_size//3)
 
-def draw_game_over(surface, score):
+def draw_game_over(surface, score, max_score=0):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill(COLORS['overlay'])
     surface.blit(overlay, (0, 0))
     
     title = font_title.render("¡Juego Terminado!", True, COLORS['food'])
-    score_msg = font_msg.render(f"Puntuación Final: {score:04d}", True, COLORS['text'])
-    restart_msg = font_msg.render("Presiona C para continuar o Q para Menú", True, COLORS['snake_head'])
+    
+    # Score Actual
+    score_msg = font_score.render(f"Puntuación Final: {score:04d}", True, COLORS['text'])
+    
+    # Max Score (Nuevo)
+    max_msg = font_score.render(f"Récord del Nivel: {max_score:04d}", True, COLORS['snake_head'])
+    
+    restart_msg = font_msg.render("Presiona C para continuar o Q para Menú", True, COLORS['snake_body'])
     
     title_rect = title.get_rect(center=(WIDTH/2, HEIGHT/3))
-    score_rect = score_msg.get_rect(center=(WIDTH/2, HEIGHT/2))
-    restart_rect = restart_msg.get_rect(center=(WIDTH/2, HEIGHT/2 + 60))
+    score_rect = score_msg.get_rect(center=(WIDTH/2, HEIGHT/2 - 20))
+    max_rect = max_msg.get_rect(center=(WIDTH/2, HEIGHT/2 + 20)) # Debajo del score
+    restart_rect = restart_msg.get_rect(center=(WIDTH/2, HEIGHT/2 + 80))
     
     surface.blit(title, title_rect)
     surface.blit(score_msg, score_rect)
+    surface.blit(max_msg, max_rect)
     surface.blit(restart_msg, restart_rect)
     
     pygame.display.update()
