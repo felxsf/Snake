@@ -100,7 +100,7 @@ def gameLoop(speed):
         ui.draw_walls(dis)
         
         # Renderizado moderno de la serpiente
-        ui.draw_snake_realistic(dis, snake_List)
+        ui.draw_snake_realistic(dis, snake_List, last_direction)
         
         # Dibujar comida
         ui.draw_food(dis, foodx, foody)

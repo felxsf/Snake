@@ -1,6 +1,7 @@
 import pygame
 import time
 import random
+import sys
 from settings import *
 
 # Inicializar módulo de fuentes por si acaso
@@ -724,7 +725,7 @@ def draw_grid(surface):
         
     surface.blit(grid_surf, (0, 0))
 
-def draw_snake_sprites(surface, snake_list):
+def draw_snake_sprites(surface, snake_list, direction='RIGHT'):
     if not snake_list: return
     
     # Init if needed (lazy init)
@@ -775,7 +776,12 @@ def draw_snake_sprites(surface, snake_list):
             elif rel_prev == 'UP': sprite_key = 'head_down'
             elif rel_prev == 'RIGHT': sprite_key = 'head_left'
             elif rel_prev == 'LEFT': sprite_key = 'head_right'
-            else: sprite_key = 'head_up' # Caso 1 bloque (inicio)
+            else: 
+                # Caso 1 bloque (inicio) - Usar dirección actual
+                if direction == 'UP': sprite_key = 'head_up'
+                elif direction == 'DOWN': sprite_key = 'head_down'
+                elif direction == 'LEFT': sprite_key = 'head_left'
+                else: sprite_key = 'head_right'
             
         elif not prev_block: # TAIL (i == 0)
             # La cola se orienta para conectar con el cuerpo (next)
@@ -917,7 +923,7 @@ def play_physics_death_animation(surface, snake_list, direction, material='metal
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
-                return
+                sys.exit()
 
         # Calcular shake offset
         if time.time() - start_time < shake_duration:
