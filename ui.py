@@ -23,15 +23,87 @@ font_button = get_font(35, bold=True)
 
 # --- Componentes UI ---
 
+# --- Icons Drawing Functions ---
+def draw_icon_play(surface, color, rect):
+    # Triangle pointing right
+    center = rect.center
+    size = min(rect.width, rect.height) * 0.4
+    points = [
+        (center[0] - size/2, center[1] - size),
+        (center[0] - size/2, center[1] + size),
+        (center[0] + size, center[1])
+    ]
+    pygame.draw.polygon(surface, color, points)
+
+def draw_icon_settings(surface, color, rect):
+    # Gear-ish shape (circle for now)
+    center = rect.center
+    radius = min(rect.width, rect.height) * 0.35
+    pygame.draw.circle(surface, color, center, radius, width=2)
+    # Spokes
+    for i in range(0, 360, 45):
+        # Calculate start and end points for spokes
+        import math
+        rad = math.radians(i)
+        start_pos = (center[0] + math.cos(rad)*(radius-5), center[1] + math.sin(rad)*(radius-5))
+        end_pos = (center[0] + math.cos(rad)*(radius+4), center[1] + math.sin(rad)*(radius+4))
+        pygame.draw.line(surface, color, start_pos, end_pos, 3)
+
+def draw_icon_quit(surface, color, rect):
+    # X shape or Door
+    center = rect.center
+    size = min(rect.width, rect.height) * 0.3
+    # X
+    pygame.draw.line(surface, color, (center[0]-size, center[1]-size), (center[0]+size, center[1]+size), 3)
+    pygame.draw.line(surface, color, (center[0]-size, center[1]+size), (center[0]+size, center[1]-size), 3)
+
+def draw_icon_back(surface, color, rect):
+    # Arrow left
+    center = rect.center
+    size = min(rect.width, rect.height) * 0.3
+    points = [
+        (center[0] + size, center[1] - size),
+        (center[0] - size, center[1]),
+        (center[0] + size, center[1] + size)
+    ]
+    pygame.draw.polygon(surface, color, points)
+
+def draw_icon_search(surface, color, rect):
+    # Magnifying glass
+    center = rect.center
+    size = min(rect.width, rect.height) * 0.3
+    # Circle
+    pygame.draw.circle(surface, color, (center[0]-size/2, center[1]-size/2), size, width=2)
+    # Handle
+    start = (center[0] + size/3, center[1] + size/3)
+    end = (center[0] + size + 2, center[1] + size + 2)
+    pygame.draw.line(surface, color, start, end, 3)
+
 class Button:
-    def __init__(self, text, x, y, width, height, action_value=None):
+    def __init__(self, text, x, y, width, height, action_value=None, icon_func=None):
         self.text = text
         self.rect = pygame.Rect(x, y, width, height)
+        self.original_rect = self.rect.copy()
         self.action_value = action_value
         self.is_hovered = False
         self.is_selected = False
+        self.icon_func = icon_func
+        self.scale = 1.0
+        self.target_scale = 1.0
         
     def draw(self, surface):
+        # Animation logic
+        self.scale += (self.target_scale - self.scale) * 0.2
+        
+        # Calculate scaled rect for drawing (centered)
+        w = self.original_rect.width * self.scale
+        h = self.original_rect.height * self.scale
+        draw_rect = pygame.Rect(
+            self.original_rect.centerx - w/2,
+            self.original_rect.centery - h/2,
+            w, h
+        )
+
         if self.is_selected:
             bg_color = COLORS['button_active']
             text_color = COLORS['background']
@@ -42,20 +114,225 @@ class Button:
             bg_color = COLORS['button_bg']
             text_color = COLORS['text']
             
-        pygame.draw.rect(surface, bg_color, self.rect, border_radius=8)
-        pygame.draw.rect(surface, COLORS['border'], self.rect, width=2, border_radius=8)
+        pygame.draw.rect(surface, bg_color, draw_rect, border_radius=8)
+        pygame.draw.rect(surface, COLORS['border'], draw_rect, width=2, border_radius=8)
         
+        # Draw Icon if exists
+        text_offset_x = 0
+        if self.icon_func:
+            icon_size = h
+            icon_rect = pygame.Rect(draw_rect.left + 10, draw_rect.top, icon_size, icon_size)
+            self.icon_func(surface, text_color, icon_rect)
+            text_offset_x = 15 # Push text a bit right
+            
         text_surf = font_button.render(self.text, True, text_color)
-        text_rect = text_surf.get_rect(center=self.rect.center)
+        text_rect = text_surf.get_rect(center=(draw_rect.centerx + text_offset_x, draw_rect.centery))
         surface.blit(text_surf, text_rect)
         
     def handle_event(self, event):
         if event.type == pygame.MOUSEMOTION:
             self.is_hovered = self.rect.collidepoint(event.pos)
+            self.target_scale = 1.05 if self.is_hovered else 1.0
             
         if event.type == pygame.MOUSEBUTTONDOWN:
             if self.is_hovered:
+                # Click animation effect (shrink slightly)
+                self.scale = 0.95
                 return self.action_value
+        return None
+
+class Toggle:
+    def __init__(self, x, y, width, height, value=False, label=""):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.value = value
+        self.label = label
+        
+    def draw(self, surface):
+        # Draw Label
+        if self.label:
+            lbl_surf = font_button.render(self.label, True, COLORS['text'])
+            lbl_rect = lbl_surf.get_rect(midright=(self.rect.left - 15, self.rect.centery))
+            surface.blit(lbl_surf, lbl_rect)
+            
+        # Draw Track
+        track_color = COLORS['button_active'] if self.value else COLORS['button_bg']
+        pygame.draw.rect(surface, track_color, self.rect, border_radius=int(self.rect.height/2))
+        pygame.draw.rect(surface, COLORS['border'], self.rect, width=2, border_radius=int(self.rect.height/2))
+        
+        # Draw Thumb
+        thumb_x = self.rect.right - self.rect.height + 2 if self.value else self.rect.x + 2
+        thumb_rect = pygame.Rect(thumb_x, self.rect.y + 2, self.rect.height - 4, self.rect.height - 4)
+        pygame.draw.ellipse(surface, COLORS['text'], thumb_rect)
+
+    def handle_event(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if self.rect.collidepoint(event.pos):
+                self.value = not self.value
+                return self.value
+        return None
+
+# --- Menu System Classes ---
+
+class MenuScreen:
+    def __init__(self, title, manager):
+        self.title = title
+        self.manager = manager
+        self.components = []
+        self.animation_offset = 0
+        
+    def add_component(self, component):
+        self.components.append(component)
+        
+    def update(self):
+        # Animation entry logic
+        self.animation_offset *= 0.8
+        
+    def draw(self, surface):
+        # Draw Title
+        title_surf = font_title.render(self.title, True, COLORS['snake_head'])
+        title_rect = title_surf.get_rect(center=(WIDTH/2, HEIGHT/6 + self.animation_offset))
+        surface.blit(title_surf, title_rect)
+        
+        for comp in self.components:
+            # Adjust component position based on animation if needed
+            # For simplicity, we just draw them
+            if hasattr(comp, 'draw'):
+                comp.draw(surface)
+                
+    def handle_event(self, event):
+        for comp in self.components:
+            if hasattr(comp, 'handle_event'):
+                res = comp.handle_event(event)
+                if res is not None:
+                    return res
+        return None
+
+class MenuManager:
+    def __init__(self):
+        self.screens = {}
+        self.current_screen = None
+        self.history = []
+        
+    def add_screen(self, name, screen):
+        self.screens[name] = screen
+        
+    def switch_to(self, name):
+        if name in self.screens:
+            if self.current_screen:
+                self.history.append(self.current_screen)
+            self.current_screen = self.screens[name]
+            # Reset animation or state if needed
+            self.current_screen.animation_offset = -50
+            
+    def go_back(self):
+        if self.history:
+            self.current_screen = self.history.pop()
+            self.current_screen.animation_offset = -50
+
+class Dropdown:
+    def __init__(self, x, y, width, height, options, default_index=0):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.options = options
+        self.selected_index = default_index
+        self.is_open = False
+        self.item_height = height
+        self.hovered_index = -1
+        
+    def draw(self, surface):
+        # Colores dinámicos
+        bg_color = COLORS['button_bg']
+        active_color = COLORS['button_active']
+        hover_color = COLORS['button_hover']
+        text_color = COLORS['text']
+        border_color = COLORS['border']
+        
+        # 1. Dibujar botón principal (header del dropdown)
+        # Si está abierto, usamos un color diferente o mantenemos el hover si el mouse está encima
+        header_color = active_color if self.is_open else bg_color
+        
+        pygame.draw.rect(surface, header_color, self.rect, border_radius=8)
+        pygame.draw.rect(surface, border_color, self.rect, width=2, border_radius=8)
+        
+        # Texto selección actual
+        current_text = self.options[self.selected_index]
+        text_surf = font_button.render(current_text, True, text_color)
+        text_rect = text_surf.get_rect(center=self.rect.center)
+        surface.blit(text_surf, text_rect)
+        
+        # Flecha indicadora
+        arrow_x = self.rect.right - 20
+        arrow_y = self.rect.centery
+        if self.is_open:
+            points = [(arrow_x-6, arrow_y+2), (arrow_x+6, arrow_y+2), (arrow_x, arrow_y-4)]
+        else:
+            points = [(arrow_x-6, arrow_y-2), (arrow_x+6, arrow_y-2), (arrow_x, arrow_y+4)]
+        pygame.draw.polygon(surface, text_color, points)
+        
+        # 2. Dibujar lista desplegable (si está abierta)
+        if self.is_open:
+            # Fondo de la lista
+            list_height = len(self.options) * self.item_height
+            list_rect = pygame.Rect(self.rect.x, self.rect.bottom + 2, self.rect.width, list_height)
+            
+            # Dibujar fondo y borde de toda la lista
+            pygame.draw.rect(surface, bg_color, list_rect, border_radius=8)
+            pygame.draw.rect(surface, border_color, list_rect, width=2, border_radius=8)
+            
+            for i, option in enumerate(self.options):
+                opt_rect = pygame.Rect(self.rect.x, self.rect.bottom + 2 + (i * self.item_height), self.rect.width, self.item_height)
+                
+                # Highlight hover
+                if i == self.hovered_index:
+                    pygame.draw.rect(surface, hover_color, opt_rect, border_radius=4)
+                
+                # Highlight seleccionado
+                if i == self.selected_index:
+                    # Marcador o texto de color diferente
+                    opt_text_color = COLORS.get('snake_head', (0, 255, 255))
+                else:
+                    opt_text_color = text_color
+                    
+                opt_surf = font_button.render(option, True, opt_text_color)
+                opt_rect_text = opt_surf.get_rect(center=opt_rect.center)
+                surface.blit(opt_surf, opt_rect_text)
+                
+    def handle_event(self, event):
+        if event.type == pygame.MOUSEMOTION:
+            # Actualizar hover index si está abierto
+            if self.is_open:
+                mouse_pos = event.pos
+                # Verificar si está dentro de la lista
+                list_start_y = self.rect.bottom + 2
+                list_total_height = len(self.options) * self.item_height
+                
+                if (self.rect.x <= mouse_pos[0] <= self.rect.right and 
+                    list_start_y <= mouse_pos[1] <= list_start_y + list_total_height):
+                    
+                    relative_y = mouse_pos[1] - list_start_y
+                    self.hovered_index = int(relative_y // self.item_height)
+                else:
+                    self.hovered_index = -1
+            else:
+                self.hovered_index = -1
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if self.rect.collidepoint(event.pos):
+                self.is_open = not self.is_open
+                return None
+            
+            if self.is_open:
+                # Verificar clic en opciones
+                list_start_y = self.rect.bottom + 2
+                for i in range(len(self.options)):
+                     opt_rect = pygame.Rect(self.rect.x, list_start_y + (i * self.item_height), self.rect.width, self.item_height)
+                     if opt_rect.collidepoint(event.pos):
+                         self.selected_index = i
+                         self.is_open = False
+                         return self.options[i]
+                
+                # Clic fuera cierra el dropdown
+                self.is_open = False
+                
         return None
 
 # --- Sistema de Partículas y Efectos ---
@@ -316,6 +593,29 @@ class SnakeSpriteManager:
 
 sprite_manager = SnakeSpriteManager()
 
+# --- Theme Manager ---
+class ThemeManager:
+    def __init__(self):
+        self.current_theme_name = 'Classic'
+        self.apply_theme('Classic')
+        
+    def apply_theme(self, theme_name):
+        if theme_name not in THEMES: return
+        self.current_theme_name = theme_name
+        theme = THEMES[theme_name]
+        
+        # Actualizar COLORS globalmente (aunque es un diccionario mutable, esto funciona)
+        # Actualizamos las claves que existen en el tema
+        for key, value in theme.items():
+            COLORS[key] = value
+            
+        # Forzar regeneración de sprites si ya se inicializó
+        if sprite_manager.initialized:
+            sprite_manager.initialized = False
+            sprite_manager.init_sprites()
+
+theme_manager = ThemeManager()
+
 # --- Funciones de Dibujo ---
 
 def draw_background_gradient(surface):
@@ -338,17 +638,42 @@ def draw_background_gradient(surface):
     # Escalar al ancho de la pantalla
     gradient_surf = pygame.transform.scale(gradient_surf, (WIDTH, HEIGHT))
     surface.blit(gradient_surf, (0, 0))
+    
+    # --- Patrón Sutil (Hexagon/Grid Overlay) ---
+    # Dibujar patrón si no es Retro (Retro es plano)
+    if theme_manager.current_theme_name != 'Retro':
+        pattern_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        # Dibujar puntos dispersos o trama
+        for x in range(0, WIDTH, 40):
+            for y in range(0, HEIGHT, 40):
+                # Offset filas alternas
+                off_x = 20 if (y // 40) % 2 == 0 else 0
+                pygame.draw.circle(pattern_surf, (255, 255, 255, 3), (x + off_x, y), 2)
+        surface.blit(pattern_surf, (0,0))
 
 def draw_ui_header(surface, score, high_score=0):
-    # Fondo transparente para el header (ya que el gradiente cubre todo)
-    # Solo dibujamos la línea separadora sutil
-    pygame.draw.line(surface, COLORS['border'], (0, UI_HEIGHT), (WIDTH, UI_HEIGHT), 1)
+    # Panel superior semi-transparente
+    header_bg = pygame.Surface((WIDTH, UI_HEIGHT), pygame.SRCALPHA)
+    header_bg.fill((0, 0, 0, 50)) # Oscurecer un poco
+    surface.blit(header_bg, (0, 0))
     
-    score_text = f"SCORE: {score:04d}"
+    pygame.draw.line(surface, COLORS['border'], (0, UI_HEIGHT), (WIDTH, UI_HEIGHT), 2)
+    
+    # Score con diseño mejorado
+    score_text = f"SCORE: {score}"
+    
+    # Sombra del texto
+    text_shadow = font_score.render(score_text, True, (0,0,0, 100))
     text_surf = font_score.render(score_text, True, COLORS['text'])
-    text_rect = text_surf.get_rect(center=(WIDTH // 2, UI_HEIGHT // 2))
     
-    surface.blit(text_surf, text_rect)
+    center_x = WIDTH // 2
+    center_y = UI_HEIGHT // 2
+    
+    surface.blit(text_shadow, text_shadow.get_rect(center=(center_x + 2, center_y + 2)))
+    surface.blit(text_surf, text_surf.get_rect(center=(center_x, center_y)))
+    
+    # Icono de comida al lado
+    pygame.draw.circle(surface, COLORS['food'], (center_x - 100, center_y), 8)
 
 def draw_walls(surface):
     # En lugar de bloques sólidos, dibujamos un borde brillante sutil
@@ -361,40 +686,43 @@ def draw_walls(surface):
     play_rect = pygame.Rect(PLAY_X_MIN, PLAY_Y_MIN, PLAY_X_MAX - PLAY_X_MIN, PLAY_Y_MAX - PLAY_Y_MIN)
     
     # Borde sutil
-    pygame.draw.rect(surface, (60, 60, 80), play_rect, width=1)
+    pygame.draw.rect(surface, COLORS['border'], play_rect, width=2, border_radius=4)
     
     # Esquinas redondeadas decorativas
     corner_len = 15
     corner_color = COLORS['snake_head'] # Usar color cyan para acento moderno
     
     # Top-Left
-    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN + corner_len, PLAY_Y_MIN), 2)
-    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN, PLAY_Y_MIN + corner_len), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN + corner_len, PLAY_Y_MIN), 3)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MIN), (PLAY_X_MIN, PLAY_Y_MIN + corner_len), 3)
     
     # Top-Right
-    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX - corner_len, PLAY_Y_MIN), 2)
-    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX, PLAY_Y_MIN + corner_len), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX - corner_len, PLAY_Y_MIN), 3)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MIN), (PLAY_X_MAX, PLAY_Y_MIN + corner_len), 3)
     
     # Bottom-Left
-    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN + corner_len, PLAY_Y_MAX), 2)
-    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN, PLAY_Y_MAX - corner_len), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN + corner_len, PLAY_Y_MAX), 3)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MIN, PLAY_Y_MAX), (PLAY_X_MIN, PLAY_Y_MAX - corner_len), 3)
     
     # Bottom-Right
-    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX - corner_len, PLAY_Y_MAX), 2)
-    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX, PLAY_Y_MAX - corner_len), 2)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX - corner_len, PLAY_Y_MAX), 3)
+    pygame.draw.line(surface, corner_color, (PLAY_X_MAX, PLAY_Y_MAX), (PLAY_X_MAX, PLAY_Y_MAX - corner_len), 3)
 
 def draw_grid(surface):
-    # Cuadrícula eliminada o muy sutil (puntos)
-    # Si queremos puntos sutiles:
-    for x in range(PLAY_X_MIN, PLAY_X_MAX, BLOCK_SIZE):
-        for y in range(PLAY_Y_MIN, PLAY_Y_MAX, BLOCK_SIZE):
-            # Dibujar un pixel muy tenue en las intersecciones
-            if x % (BLOCK_SIZE * 2) == 0 and y % (BLOCK_SIZE * 2) == 0: # Menos denso
-                surface.set_at((x, y), (255, 255, 255)) # White pixel
-                # Pero necesitamos alpha... set_at no maneja alpha blending con el fondo
-                # Mejor no dibujar nada para un look "limpio" total como pidió el usuario.
-                pass
-    pass
+    # Cuadrícula visible pero sutil
+    grid_color = COLORS.get('grid', (255, 255, 255, 20))
+    # Si el color no tiene alpha en settings (por error), forzamos alpha
+    if len(grid_color) == 3: grid_color = (*grid_color, 20)
+    
+    grid_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    
+    for x in range(PLAY_X_MIN, PLAY_X_MAX + 1, BLOCK_SIZE):
+        pygame.draw.line(grid_surf, grid_color, (x, PLAY_Y_MIN), (x, PLAY_Y_MAX), 1)
+        
+    for y in range(PLAY_Y_MIN, PLAY_Y_MAX + 1, BLOCK_SIZE):
+        pygame.draw.line(grid_surf, grid_color, (PLAY_X_MIN, y), (PLAY_X_MAX, y), 1)
+        
+    surface.blit(grid_surf, (0, 0))
 
 def draw_snake_sprites(surface, snake_list):
     if not snake_list: return
@@ -488,11 +816,26 @@ draw_snake_realistic = draw_snake_sprites
 # pero como estoy usando SearchReplace, simplemente reemplazaré el bloque entero de la función antigua)
 
 def draw_food(surface, x, y):
-    glow_surface = pygame.Surface((BLOCK_SIZE * 2, BLOCK_SIZE * 2), pygame.SRCALPHA)
-    pygame.draw.circle(glow_surface, (*COLORS['food'], 50), (BLOCK_SIZE, BLOCK_SIZE), BLOCK_SIZE)
-    surface.blit(glow_surface, (x - BLOCK_SIZE//2, y - BLOCK_SIZE//2))
+    # Animación de pulsación (scale)
+    import math
+    current_time = pygame.time.get_ticks()
+    pulse = math.sin(current_time * 0.005) * 0.1 + 1.0 # Oscila entre 0.9 y 1.1
+    
+    # Base glow
+    glow_size = int(BLOCK_SIZE * 2 * pulse)
+    glow_surface = pygame.Surface((glow_size, glow_size), pygame.SRCALPHA)
+    pygame.draw.circle(glow_surface, (*COLORS['food'], 50), (glow_size//2, glow_size//2), glow_size//2)
+    
+    # Centrar glow
+    surface.blit(glow_surface, (x + BLOCK_SIZE//2 - glow_size//2, y + BLOCK_SIZE//2 - glow_size//2))
+    
+    # Comida real (núcleo)
     center = (int(x + BLOCK_SIZE/2), int(y + BLOCK_SIZE/2))
-    pygame.draw.circle(surface, COLORS['food'], center, int(BLOCK_SIZE/2 - 2))
+    core_size = int((BLOCK_SIZE/2 - 2) * pulse)
+    pygame.draw.circle(surface, COLORS['food'], center, core_size)
+    
+    # Brillo especular
+    pygame.draw.circle(surface, (255, 255, 255, 180), (center[0] - core_size//3, center[1] - core_size//3), core_size//3)
 
 def draw_game_over(surface, score):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)

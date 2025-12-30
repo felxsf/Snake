@@ -26,6 +26,58 @@ COLORS = {
     'dust': (200, 200, 200)           # Gray Dust
 }
 
+# --- TEMAS (Paletas de Colores) ---
+THEMES = {
+    'Classic': {
+        'background': (20, 20, 25),
+        'bg_gradient_top': (20, 20, 25),
+        'bg_gradient_bottom': (30, 30, 40),
+        'snake_head': (0, 255, 255),
+        'snake_body': (100, 100, 255),
+        'food': (255, 50, 50),
+        'text': (255, 255, 255),
+        'border': (255, 255, 255),
+        'grid': (255, 255, 255, 10), # Con Alpha
+        'shadow': (0, 0, 0, 100)
+    },
+    'Neon': {
+        'background': (5, 0, 10),
+        'bg_gradient_top': (10, 0, 20),
+        'bg_gradient_bottom': (40, 0, 60),
+        'snake_head': (57, 255, 20), # Neon Green
+        'snake_body': (200, 0, 255), # Neon Purple
+        'food': (255, 255, 0),       # Neon Yellow
+        'text': (0, 255, 255),       # Cyan Text
+        'border': (255, 0, 255),
+        'grid': (0, 255, 255, 20),
+        'shadow': (255, 0, 255, 50)  # Glowing shadow
+    },
+    'Retro': {
+        'background': (155, 188, 15), # GameBoy Green Light
+        'bg_gradient_top': (155, 188, 15),
+        'bg_gradient_bottom': (139, 172, 15),
+        'snake_head': (15, 56, 15),   # GameBoy Darkest
+        'snake_body': (48, 98, 48),   # GameBoy Dark
+        'food': (15, 56, 15),
+        'text': (15, 56, 15),
+        'border': (48, 98, 48),
+        'grid': (15, 56, 15, 20),
+        'shadow': (139, 172, 15, 100)
+    },
+    'Ocean': {
+        'background': (0, 30, 60),
+        'bg_gradient_top': (0, 105, 148),
+        'bg_gradient_bottom': (0, 30, 60),
+        'snake_head': (255, 165, 0),  # Orange Fish
+        'snake_body': (255, 200, 0),
+        'food': (255, 100, 100),      # Coral
+        'text': (200, 240, 255),
+        'border': (0, 100, 200),
+        'grid': (255, 255, 255, 15),
+        'shadow': (0, 0, 20, 150)
+    }
+}
+
 # Dimensiones Generales
 WIDTH = 800
 HEIGHT = 600

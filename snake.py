@@ -95,7 +95,7 @@ def gameLoop(speed):
         ui.draw_background_gradient(dis)
         
         # Grid eliminado visualmente, pero mantenemos la llamada por si queremos reactivarlo
-        # ui.draw_grid(dis) 
+        ui.draw_grid(dis) 
         
         ui.draw_walls(dis)
         
@@ -138,53 +138,110 @@ def main_menu():
     # Inicializar sistemas
     ui.sprite_manager.init_sprites()
     
+    # --- Configuración del Sistema de Menús ---
+    menu_manager = ui.MenuManager()
+    
+    # 1. Main Screen
+    main_screen = ui.MenuScreen("SNAKE", menu_manager)
+    
+    btn_play = ui.Button("Jugar", WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, "GOTO_PLAY", ui.draw_icon_play)
+    btn_settings = ui.Button("Ajustes", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, "GOTO_SETTINGS", ui.draw_icon_settings)
+    btn_exit = ui.Button("Salir", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, "EXIT", ui.draw_icon_quit)
+    
+    main_screen.add_component(btn_play)
+    main_screen.add_component(btn_settings)
+    main_screen.add_component(btn_exit)
+    
+    menu_manager.add_screen("main", main_screen)
+    
+    # 2. Play Selection Screen
+    play_screen = ui.MenuScreen("Dificultad", menu_manager)
+    
+    btn_easy = ui.Button("Fácil", WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, 10)
+    btn_medium = ui.Button("Medio", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, 15)
+    btn_hard = ui.Button("Difícil", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, 25)
+    btn_back_play = ui.Button("Volver", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "BACK", ui.draw_icon_back)
+    
+    play_screen.add_component(btn_easy)
+    play_screen.add_component(btn_medium)
+    play_screen.add_component(btn_hard)
+    play_screen.add_component(btn_back_play)
+    
+    menu_manager.add_screen("play", play_screen)
+    
+    # 3. Settings Screen
+    settings_screen = ui.MenuScreen("Ajustes", menu_manager)
+    
+    # Dropdown de Temas
+    themes_list = list(THEMES.keys())
+    try:
+        current_idx = themes_list.index(ui.theme_manager.current_theme_name)
+    except ValueError:
+        current_idx = 0
+        
+    theme_dropdown = ui.Dropdown(WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, themes_list, current_idx)
+    
+    # Label para el tema
+    # Lo simulamos como un botón desactivado o lo agregamos al draw del screen si quisiéramos ser más puristas
+    # pero el dropdown ya tiene su texto.
+    
+    btn_back_settings = ui.Button("Volver", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "BACK", ui.draw_icon_back)
+    
+    settings_screen.add_component(theme_dropdown)
+    settings_screen.add_component(btn_back_settings)
+    
+    menu_manager.add_screen("settings", settings_screen)
+    
+    # Start
+    menu_manager.switch_to("main")
+    
     menu_running = True
-    selected_speed = 15
-    
-    btn_width = 200
-    btn_height = 60
-    center_x = WIDTH // 2 - btn_width // 2
-    start_y = HEIGHT // 2 - 50
-    
-    # Crear botones usando la clase de ui
-    btn_easy = ui.Button("Fácil", center_x, start_y, btn_width, btn_height, 10)
-    btn_medium = ui.Button("Medio", center_x, start_y + 80, btn_width, btn_height, 15)
-    btn_hard = ui.Button("Difícil", center_x, start_y + 160, btn_width, btn_height, 25)
-    
-    buttons = [btn_easy, btn_medium, btn_hard]
-    btn_medium.is_selected = True
     
     while menu_running:
         # Fondo Gradiente Moderno
         ui.draw_background_gradient(dis)
         
-        # Título y subtítulo
-        title = ui.font_title.render("SNAKE", True, COLORS['snake_head'])
-        title_rect = title.get_rect(center=(WIDTH/2, HEIGHT/4))
-        dis.blit(title, title_rect)
+        # Grid eliminado visualmente, pero sutil si se desea
+        # ui.draw_grid(dis) 
         
-        subtitle = ui.font_msg.render("Selecciona Dificultad para Empezar", True, COLORS['text'])
-        subtitle_rect = subtitle.get_rect(center=(WIDTH/2, HEIGHT/4 + 60))
-        dis.blit(subtitle, subtitle_rect)
+        current_screen = menu_manager.current_screen
+        
+        if current_screen:
+            current_screen.update()
+            current_screen.draw(dis)
+            
+            # Dibujar dropdown encima si estamos en settings y está abierto
+            if current_screen == settings_screen:
+                if theme_dropdown.is_open:
+                     theme_dropdown.draw(dis)
+        
+        pygame.display.update()
         
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
-            
-            for btn in buttons:
-                res = btn.handle_event(event)
-                if res:
-                    selected_speed = res
-                    for b in buttons: b.is_selected = False
-                    btn.is_selected = True
-                    gameLoop(selected_speed)
-                    menu_running = True
-        
-        for btn in buttons:
-            btn.draw(dis)
-            
-        pygame.display.update()
+                
+            if current_screen:
+                res = current_screen.handle_event(event)
+                
+                # Manejo de acciones globales
+                if res == "EXIT":
+                    pygame.quit()
+                    sys.exit()
+                elif res == "GOTO_PLAY":
+                    menu_manager.switch_to("play")
+                elif res == "GOTO_SETTINGS":
+                    menu_manager.switch_to("settings")
+                elif res == "BACK":
+                    menu_manager.go_back()
+                elif isinstance(res, int): # Dificultad seleccionada
+                    gameLoop(res)
+                    # Al volver del juego, restaurar música o estado si fuera necesario
+                    menu_manager.switch_to("main")
+                elif isinstance(res, str) and res in THEMES: # Cambio de tema desde dropdown
+                    ui.theme_manager.apply_theme(res)
+                    
         clock.tick(60)
 
 if __name__ == "__main__":
