@@ -68,13 +68,14 @@ class WorldManager:
         w3.add_obstacle(15, 5, 1, 15) # Vertical wall
         w3.add_obstacle(25, 10, 1, 15) # Vertical wall
         # Tunnels
-        w3.add_tunnel(5, 5, 35, 25, 'DOWN', 'UP')
+        # Corregido: Coordenadas dentro del área jugable (Max Y ~24)
+        w3.add_tunnel(5, 5, 35, 20, 'DOWN', 'UP')
         self.worlds['dungeon'] = w3
         
         # 4. Ocean World
         w4 = World('ocean', 'Arrecife Coral', 'Navega entre corales peligrosos.', 'Ocean', 4, 15)
         w4.add_obstacle(5, 5, 5, 1)
-        w4.add_obstacle(30, 25, 5, 1)
+        w4.add_obstacle(30, 20, 5, 1) # Corregido Y=25 -> Y=20 para estar dentro
         w4.add_obstacle(20, 15, 2, 2)
         self.worlds['ocean'] = w4
 

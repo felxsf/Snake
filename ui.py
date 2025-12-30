@@ -18,68 +18,155 @@ def get_font(size, bold=False):
             continue
     return pygame.font.Font(None, size)
 
-font_score = get_font(35, bold=True)
-font_title = get_font(60, bold=True)
-font_msg = get_font(30)
-font_button = get_font(35, bold=True)
+font_score = get_font(20, bold=True)  # Desktop title size/Score
+font_title = get_font(20, bold=True)  # Main Titles
+font_subtitle = get_font(16, bold=True) # Subtitles
+font_msg = get_font(14)               # Body text
+font_button = get_font(14, bold=True) # Buttons
 
 # --- Componentes UI ---
 
-# --- Icons Drawing Functions ---
+# --- Icons Drawing Functions (Outline 2px, 24x24 standard) ---
 def draw_icon_play(surface, color, rect):
     # Triangle pointing right
+    # Enforce 24x24 centered in rect
     center = rect.center
-    size = min(rect.width, rect.height) * 0.4
+    # Size 24x24 implies radius ~12
+    # Triangle vertices
+    # Tip (Right): center_x + 10, center_y
+    # Top-Left: center_x - 8, center_y - 10
+    # Bottom-Left: center_x - 8, center_y + 10
+    
+    # Use icon_primary color from settings if available, else passed color
+    draw_color = COLORS.get('icon_primary', color)
+    if color == COLORS['background']: draw_color = color # Keep contrast if selected
+    
     points = [
-        (center[0] - size/2, center[1] - size),
-        (center[0] - size/2, center[1] + size),
-        (center[0] + size, center[1])
+        (center[0] - 6, center[1] - 10),
+        (center[0] - 6, center[1] + 10),
+        (center[0] + 10, center[1])
     ]
-    pygame.draw.polygon(surface, color, points)
+    pygame.draw.polygon(surface, draw_color, points, width=2)
 
 def draw_icon_settings(surface, color, rect):
-    # Gear-ish shape (circle for now)
+    # Gear-ish shape
     center = rect.center
-    radius = min(rect.width, rect.height) * 0.35
-    pygame.draw.circle(surface, color, center, radius, width=2)
-    # Spokes
-    for i in range(0, 360, 45):
-        # Calculate start and end points for spokes
-        import math
-        rad = math.radians(i)
-        start_pos = (center[0] + math.cos(rad)*(radius-5), center[1] + math.sin(rad)*(radius-5))
-        end_pos = (center[0] + math.cos(rad)*(radius+4), center[1] + math.sin(rad)*(radius+4))
-        pygame.draw.line(surface, color, start_pos, end_pos, 3)
+    radius = 10 # 20px diameter circle
+    
+    draw_color = COLORS.get('icon_primary', color)
+    if color == COLORS['background']: draw_color = color
+    
+    pygame.draw.circle(surface, draw_color, center, radius, width=2)
+    # Spokes - vertical and horizontal lines extending a bit
+    pygame.draw.line(surface, draw_color, (center[0]-12, center[1]), (center[0]+12, center[1]), 2)
+    pygame.draw.line(surface, draw_color, (center[0], center[1]-12), (center[0], center[1]+12), 2)
+    # Diagonals for detail
+    # pygame.draw.line(surface, draw_color, (center[0]-8, center[1]-8), (center[0]+8, center[1]+8), 2)
+    # pygame.draw.line(surface, draw_color, (center[0]-8, center[1]+8), (center[0]+8, center[1]-8), 2)
 
 def draw_icon_quit(surface, color, rect):
-    # X shape or Door
+    # Power/Exit icon (Circle with line or just X?)
+    # Request says "Unificar estilo outline". Let's do a Power icon or X.
+    # X is simpler and standard for "Exit" text.
     center = rect.center
-    size = min(rect.width, rect.height) * 0.3
-    # X
-    pygame.draw.line(surface, color, (center[0]-size, center[1]-size), (center[0]+size, center[1]+size), 3)
-    pygame.draw.line(surface, color, (center[0]-size, center[1]+size), (center[0]+size, center[1]-size), 3)
+    size = 8 # 16px span
+    
+    draw_color = COLORS.get('icon_primary', color)
+    if color == COLORS['background']: draw_color = color
+    
+    pygame.draw.line(surface, draw_color, (center[0]-size, center[1]-size), (center[0]+size, center[1]+size), 2)
+    pygame.draw.line(surface, draw_color, (center[0]-size, center[1]+size), (center[0]+size, center[1]-size), 2)
 
 def draw_icon_back(surface, color, rect):
     # Arrow left
     center = rect.center
-    size = min(rect.width, rect.height) * 0.3
+    
+    draw_color = COLORS.get('icon_primary', color)
+    if color == COLORS['background']: draw_color = color
+    
+    # Arrow head
     points = [
-        (center[0] + size, center[1] - size),
-        (center[0] - size, center[1]),
-        (center[0] + size, center[1] + size)
+        (center[0] + 4, center[1] - 8),
+        (center[0] - 6, center[1]),
+        (center[0] + 4, center[1] + 8)
     ]
-    pygame.draw.polygon(surface, color, points)
+    pygame.draw.lines(surface, draw_color, False, points, width=2)
+    # Arrow line
+    pygame.draw.line(surface, draw_color, (center[0] - 6, center[1]), (center[0] + 8, center[1]), 2)
 
 def draw_icon_search(surface, color, rect):
-    # Magnifying glass
+    # Magnifying glass (kept for World search if needed, though search bar removed)
+    # Can be used for "Explore" or similar
     center = rect.center
-    size = min(rect.width, rect.height) * 0.3
-    # Circle
-    pygame.draw.circle(surface, color, (center[0]-size/2, center[1]-size/2), size, width=2)
-    # Handle
-    start = (center[0] + size/3, center[1] + size/3)
-    end = (center[0] + size + 2, center[1] + size + 2)
-    pygame.draw.line(surface, color, start, end, 3)
+    radius = 8
+    
+    draw_color = COLORS.get('icon_primary', color)
+    if color == COLORS['background']: draw_color = color
+    
+    pygame.draw.circle(surface, draw_color, (center[0]-2, center[1]-2), radius, width=2)
+    start = (center[0] + 4, center[1] + 4)
+    end = (center[0] + 10, center[1] + 10)
+    pygame.draw.line(surface, draw_color, start, end, 2)
+
+def draw_icon_lock(surface, color, rect):
+    # Padlock icon
+    center = rect.center
+    # Body
+    body_w, body_h = 14, 10
+    body_rect = pygame.Rect(center[0] - body_w//2, center[1], body_w, body_h)
+    pygame.draw.rect(surface, color, body_rect, width=2)
+    # Shackle
+    shackle_rect = pygame.Rect(center[0] - 5, center[1] - 8, 10, 10)
+    pygame.draw.arc(surface, color, shackle_rect, 0, 3.14, 2)
+    pygame.draw.line(surface, color, (center[0] - 5, center[1] - 3), (center[0] - 5, center[1]), 2)
+    pygame.draw.line(surface, color, (center[0] + 5, center[1] - 3), (center[0] + 5, center[1]), 2)
+
+class Sidebar:
+    def __init__(self, x, y, width, height):
+        self.rect = pygame.Rect(x, y, width, height)
+        self.items = [] # list of buttons
+        self.expanded = False
+        
+    def add_item(self, button):
+        # Adjust button size and position to fit sidebar
+        # Using 8px Grid: Margin left/right = 8px or 16px?
+        # Sidebar width 220. 24px padding horizontal (requested).
+        # x = 24. width = 220 - 48 = 172.
+        padding_h = 24
+        button.rect.x = self.rect.x + padding_h
+        button.rect.width = self.rect.width - (padding_h * 2)
+        
+        # Start items lower to make room for logo/title
+        start_y = self.rect.y + 120 
+        count = len(self.items)
+        # Margin between elements: 16px (related options)
+        button.rect.height = 40 # Standard height? Request doesn't specify button height, but implies padding vertical 16px
+        # If padding vertical is 16px, content + 32px? 
+        # Let's stick to fixed height 48px (multiple of 8)
+        button.rect.height = 48
+        
+        button.rect.y = start_y + (count * (button.rect.height + 16)) 
+        button.original_rect = button.rect.copy()
+        self.items.append(button)
+        
+    def draw(self, surface):
+        # Background
+        pygame.draw.rect(surface, COLORS['background'], self.rect)
+        pygame.draw.line(surface, COLORS['border'], (self.rect.right, self.rect.top), (self.rect.right, self.rect.bottom), 2)
+        
+        # Draw Logo/Title
+        title_surf = font_title.render("SNAKE", True, COLORS['snake_head'])
+        title_rect = title_surf.get_rect(center=(self.rect.centerx, self.rect.y + 50))
+        surface.blit(title_surf, title_rect)
+        
+        for item in self.items:
+            item.draw(surface)
+            
+    def handle_event(self, event):
+        for item in self.items:
+            res = item.handle_event(event)
+            if res: return res
+        return None
 
 class Button:
     def __init__(self, text, x, y, width, height, action_value=None, icon_func=None):
@@ -92,9 +179,17 @@ class Button:
         self.icon_func = icon_func
         self.scale = 1.0
         self.target_scale = 1.0
+        self.hover_progress = 0.0
         
     def draw(self, surface):
         # Animation logic
+        # Hover Color Interpolation
+        if self.is_hovered:
+            self.hover_progress = min(1.0, self.hover_progress + 0.1) # approx 200ms at 60fps (0.1 per frame = 10 frames = 160ms)
+        else:
+            self.hover_progress = max(0.0, self.hover_progress - 0.1)
+            
+        # Scale Interpolation
         self.scale += (self.target_scale - self.scale) * 0.2
         
         # Calculate scaled rect for drawing (centered)
@@ -106,29 +201,63 @@ class Button:
             w, h
         )
 
+        # Color Interpolation logic
+        # Base: button_bg -> Hover: button_hover
+        # Active (selected): button_active
+        
         if self.is_selected:
-            bg_color = COLORS['button_active']
-            text_color = COLORS['background']
-        elif self.is_hovered:
-            bg_color = COLORS['button_hover']
-            text_color = COLORS['text']
+             current_bg = COLORS['button_active']
+             current_text = COLORS['background']
+             border_color = COLORS['focus_outline'] # Active gets focus color border
         else:
-            bg_color = COLORS['button_bg']
-            text_color = COLORS['text']
+             # Lerp between bg and hover
+             c1 = COLORS['button_bg']
+             c2 = COLORS['button_hover']
+             t = self.hover_progress
+             current_bg = (
+                 int(c1[0] + (c2[0]-c1[0])*t),
+                 int(c1[1] + (c2[1]-c1[1])*t),
+                 int(c1[2] + (c2[2]-c1[2])*t)
+             )
+             current_text = COLORS.get('button_text', COLORS['text'])
+             border_color = COLORS['border']
+             
+             if self.is_hovered:
+                 border_color = COLORS['focus_outline'] # Focus outline on hover too? Request says "Focus: outline"
             
-        pygame.draw.rect(surface, bg_color, draw_rect, border_radius=8)
-        pygame.draw.rect(surface, COLORS['border'], draw_rect, width=2, border_radius=8)
+        pygame.draw.rect(surface, current_bg, draw_rect, border_radius=8)
+        pygame.draw.rect(surface, border_color, draw_rect, width=2, border_radius=8)
         
         # Draw Icon if exists
         text_offset_x = 0
         if self.icon_func:
-            icon_size = h
-            icon_rect = pygame.Rect(draw_rect.left + 10, draw_rect.top, icon_size, icon_size)
-            self.icon_func(surface, text_color, icon_rect)
-            text_offset_x = 15 # Push text a bit right
+            # Icon size 24x24 standard
+            icon_size = 24
+            # Vertical center
+            icon_y = draw_rect.centery - icon_size/2
+            icon_x = draw_rect.left + 16 # Padding horizontal internal?
             
-        text_surf = font_button.render(self.text, True, text_color)
-        text_rect = text_surf.get_rect(center=(draw_rect.centerx + text_offset_x, draw_rect.centery))
+            icon_rect = pygame.Rect(icon_x, icon_y, icon_size, icon_size)
+            
+            # Icon color
+            icon_col = current_text
+            if self.is_selected: icon_col = COLORS['background']
+            
+            self.icon_func(surface, icon_col, icon_rect)
+            text_offset_x = 20 # Push text a bit right
+            
+        text_surf = font_button.render(self.text, True, current_text)
+        # Center text in remaining space? Or just center + offset?
+        # If icon exists, text should be centered relative to the whole button or just to the right?
+        # Usually centered overall looks best if icon is small, or left aligned if list.
+        # Sidebar items usually left aligned icon + text.
+        
+        if self.icon_func:
+             # Left align text after icon
+             text_rect = text_surf.get_rect(midleft=(draw_rect.left + 50, draw_rect.centery))
+        else:
+             text_rect = text_surf.get_rect(center=(draw_rect.centerx, draw_rect.centery))
+             
         surface.blit(text_surf, text_rect)
         
     def handle_event(self, event):
@@ -190,9 +319,10 @@ class MenuScreen:
         self.animation_offset *= 0.8
         
     def draw(self, surface):
+        w, h = surface.get_width(), surface.get_height()
         # Draw Title
         title_surf = font_title.render(self.title, True, COLORS['snake_head'])
-        title_rect = title_surf.get_rect(center=(WIDTH/2, HEIGHT/6 + self.animation_offset))
+        title_rect = title_surf.get_rect(center=(w/2, h/6 + self.animation_offset))
         surface.blit(title_surf, title_rect)
         
         for comp in self.components:
@@ -200,7 +330,7 @@ class MenuScreen:
             # For simplicity, we just draw them
             if hasattr(comp, 'draw'):
                 comp.draw(surface)
-                
+
     def handle_event(self, event):
         for comp in self.components:
             if hasattr(comp, 'handle_event'):
@@ -212,90 +342,191 @@ class MenuScreen:
 class MenuManager:
     def __init__(self):
         self.screens = {}
-        self.current_screen = None
+        self.current_screen_id = None
+        # self.current_screen = None # Removed to avoid confusion
         self.history = []
         
     def add_screen(self, name, screen):
         self.screens[name] = screen
         
-    def switch_to(self, name):
-        if name in self.screens:
-            if self.current_screen:
-                self.history.append(self.current_screen)
-            self.current_screen = self.screens[name]
-            # Reset animation or state if needed
-            self.current_screen.animation_offset = -50
+    def switch_to(self, screen_id):
+        self.current_screen_id = screen_id
+        # Reset animation or trigger transition
+        if screen_id in self.screens:
+            self.screens[screen_id].animation_offset = -WIDTH # Slide in from left
             
+    def get_current(self):
+        return self.screens.get(self.current_screen_id)
+
     def go_back(self):
-        if self.history:
-            self.current_screen = self.history.pop()
-            self.current_screen.animation_offset = -50
+        # Simplistic history or just go main
+        if self.current_screen_id != "main":
+            self.switch_to("main")
+
+class DashboardLayout:
+    def __init__(self, menu_manager):
+        self.menu_manager = menu_manager
+        # Sidebar width responsive? For now fixed 220px for better look
+        sidebar_width = 220
+        self.sidebar = Sidebar(0, 0, sidebar_width, HEIGHT)
+        self.content_rect = pygame.Rect(sidebar_width, 0, WIDTH-sidebar_width, HEIGHT)
+        
+        # Init Sidebar Items
+        # Group: Navigation
+        btn_home = Button("Inicio", 0, 0, 0, 50, "GOTO_MAIN", draw_icon_play)
+        btn_worlds = Button("Mundos", 0, 0, 0, 50, "GOTO_WORLDS", draw_icon_search)
+        btn_settings = Button("Ajustes", 0, 0, 0, 50, "GOTO_SETTINGS", draw_icon_settings)
+        btn_exit = Button("Salir", 0, 0, 0, 50, "EXIT", draw_icon_quit)
+        
+        self.sidebar.add_item(btn_home)
+        self.sidebar.add_item(btn_worlds)
+        self.sidebar.add_item(btn_settings)
+        self.sidebar.add_item(btn_exit)
+        
+    def draw(self, surface):
+        # Background gradient with animation (moved from main loop logic to here effectively for background)
+        draw_background_gradient(surface)
+        
+        # 1. Draw Sidebar
+        self.sidebar.draw(surface)
+        
+        # 2. Draw Content Area (Current Screen)
+        current_screen = self.menu_manager.get_current()
+        if current_screen:
+            # Clip drawing to content area
+            content_surf = surface.subsurface(self.content_rect)
+            current_screen.draw(content_surf)
+            
+    def handle_event(self, event):
+        # Sidebar has priority
+        res = self.sidebar.handle_event(event)
+        if res: return res
+            
+        # Content
+        current_screen = self.menu_manager.get_current()
+        if current_screen:
+            # We need to shift mouse events for the content area.
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                # Correct approach: transform event pos.
+                local_event = pygame.event.Event(event.type, **event.__dict__)
+                if hasattr(local_event, 'pos'):
+                    local_event.pos = (local_event.pos[0] - self.content_rect.x, local_event.pos[1])
+                return current_screen.handle_event(local_event)
+            else:
+                return current_screen.handle_event(event)
+        return None
 
 class WorldSelectScreen(MenuScreen):
-    def __init__(self, manager):
+    def __init__(self, manager, width=WIDTH, height=HEIGHT):
         super().__init__("Mundos", manager)
         self.world_ids = list(world_manager.worlds.keys())
         self.current_idx = 0
         
+        cx, cy = width//2, height//2
+        
         # Botones de navegación
-        self.btn_prev = Button("<", WIDTH//2 - 250, HEIGHT//2, 50, 50, "PREV_WORLD")
-        self.btn_next = Button(">", WIDTH//2 + 200, HEIGHT//2, 50, 50, "NEXT_WORLD")
-        self.btn_play = Button("Jugar", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "PLAY_WORLD", draw_icon_play)
-        self.btn_back = Button("Volver", 50, 50, 100, 40, "BACK", draw_icon_back)
+        self.btn_prev = Button("<", cx - 250, cy, 50, 50, "PREV_WORLD")
+        self.btn_next = Button(">", cx + 200, cy, 50, 50, "NEXT_WORLD")
+        self.btn_play = Button("Jugar", cx - 100, cy + 150, 200, 50, "PLAY_WORLD", draw_icon_play)
+        # Back button position might need adjustment if sidebar exists, but 50,50 is fine
+        self.btn_back = Button("Volver", 20, 20, 100, 40, "BACK", draw_icon_back)
         
         self.add_component(self.btn_prev)
         self.add_component(self.btn_next)
         self.add_component(self.btn_play)
-        self.add_component(self.btn_back)
+        # self.add_component(self.btn_back) # Sidebar handles navigation often, but we keep it for now
         
+    def update_highscore(self, score):
+        self.current_highscore = score
+
     def draw(self, surface):
         super().draw(surface) # Dibuja título y componentes
+        
+        w, h = surface.get_width(), surface.get_height()
         
         # Obtener datos del mundo actual
         w_id = self.world_ids[self.current_idx]
         world = world_manager.worlds[w_id]
         
         # --- Tarjeta de Información ---
-        card_rect = pygame.Rect(WIDTH//2 - 180, HEIGHT//2 - 120, 360, 240)
-        pygame.draw.rect(surface, COLORS['button_bg'], card_rect, border_radius=15)
-        pygame.draw.rect(surface, COLORS['border'], card_rect, width=2, border_radius=15)
+        card_w, card_h = 380, 260
+        card_rect = pygame.Rect(w//2 - card_w//2, h//2 - card_h//2, card_w, card_h)
+        
+        # Usar colores específicos de tarjeta
+        c_bg = COLORS.get('card_bg', COLORS['button_bg'])
+        c_border = COLORS.get('card_border', COLORS['border'])
+        
+        pygame.draw.rect(surface, c_bg, card_rect, border_radius=15)
+        pygame.draw.rect(surface, c_border, card_rect, width=2, border_radius=15)
+        
+        # Icono de candado si está bloqueado (fondo)
+        if world.locked:
+            lock_center = (card_rect.right - 40, card_rect.top + 40)
+            lock_rect = pygame.Rect(lock_center[0]-15, lock_center[1]-15, 30, 30)
+            draw_icon_lock(surface, COLORS.get('locked_text', (200,50,50)), lock_rect)
         
         # Nombre
         name_surf = font_button.render(world.name, True, COLORS['snake_head'])
-        name_rect = name_surf.get_rect(center=(WIDTH//2, card_rect.top + 30))
+        name_rect = name_surf.get_rect(center=(w//2, card_rect.top + 30))
         surface.blit(name_surf, name_rect)
         
         # Descripción
-        # Simple wrap o truncate si es muy largo
         desc_lines = world.description.split('. ')
-        y_off = 60
+        y_off = 65
         for line in desc_lines:
             if not line: continue
             desc_surf = font_msg.render(line, True, COLORS['text'])
-            desc_rect = desc_surf.get_rect(center=(WIDTH//2, card_rect.top + y_off))
+            desc_rect = desc_surf.get_rect(center=(w//2, card_rect.top + y_off))
             surface.blit(desc_surf, desc_rect)
             y_off += 25
             
         # Dificultad
         diff_text = "Dificultad: " + "★" * world.difficulty + "☆" * (5 - world.difficulty)
         diff_surf = font_msg.render(diff_text, True, (255, 200, 50))
-        diff_rect = diff_surf.get_rect(center=(WIDTH//2, card_rect.top + 140))
+        diff_rect = diff_surf.get_rect(center=(w//2, card_rect.top + 130))
         surface.blit(diff_surf, diff_rect)
         
-        # Estado (Bloqueado/Desbloqueado)
+        # Estado y Progreso
         if world.locked:
-            status_text = f"BLOQUEADO (Req: {world.unlock_score} pts)"
-            status_color = (255, 50, 50)
+            status_text = "BLOQUEADO"
+            status_color = COLORS.get('locked_text', (255, 50, 50))
+            
+            # Barra de progreso
+            if hasattr(self, 'current_highscore') and world.unlock_score > 0:
+                progress = min(1.0, self.current_highscore / world.unlock_score)
+                bar_w, bar_h = 200, 10
+                bar_x = w//2 - bar_w//2
+                bar_y = card_rect.bottom - 70
+                
+                # Background
+                pygame.draw.rect(surface, COLORS.get('progress_bar_bg', (40,40,60)), (bar_x, bar_y, bar_w, bar_h), border_radius=5)
+                # Fill
+                fill_w = int(bar_w * progress)
+                if fill_w > 0:
+                    pygame.draw.rect(surface, COLORS.get('progress_bar_fill', (100,200,255)), (bar_x, bar_y, fill_w, bar_h), border_radius=5)
+                
+                # Texto de progreso
+                prog_text = f"{self.current_highscore}/{world.unlock_score} pts"
+                prog_surf = font_msg.render(prog_text, True, COLORS['text'])
+                prog_rect = prog_surf.get_rect(center=(w//2, bar_y - 15))
+                surface.blit(prog_surf, prog_rect)
+            else:
+                req_text = f"Requiere {world.unlock_score} pts en nivel anterior"
+                req_surf = font_button.render(req_text, True, status_color)
+                req_rect = req_surf.get_rect(center=(w//2, card_rect.bottom - 60))
+                surface.blit(req_surf, req_rect)
+            
             self.btn_play.text = "Bloqueado"
             self.btn_play.is_selected = True # Visual feedback disabled-ish
+            # Cambiar color de botón temporalmente?
         else:
             status_text = "DESBLOQUEADO"
-            status_color = (50, 255, 50)
+            status_color = COLORS.get('unlocked_text', (50, 255, 50))
             self.btn_play.text = "Jugar"
             self.btn_play.is_selected = False
             
         status_surf = font_button.render(status_text, True, status_color)
-        status_rect = status_surf.get_rect(center=(WIDTH//2, card_rect.bottom - 30))
+        status_rect = status_surf.get_rect(center=(w//2, card_rect.bottom - 30))
         surface.blit(status_surf, status_rect)
         
     def handle_event(self, event):
@@ -688,6 +919,8 @@ sprite_manager = SnakeSpriteManager()
 # --- Theme Manager ---
 class ThemeManager:
     def __init__(self):
+        # Guardar colores por defecto (copia profunda no necesaria si son tuplas inmutables, pero copy del dict sí)
+        self.default_colors = COLORS.copy()
         self.current_theme_name = 'Classic'
         self.apply_theme('Classic')
         
@@ -696,10 +929,12 @@ class ThemeManager:
         self.current_theme_name = theme_name
         theme = THEMES[theme_name]
         
-        # Actualizar COLORS globalmente (aunque es un diccionario mutable, esto funciona)
-        # Actualizamos las claves que existen en el tema
-        for key, value in theme.items():
-            COLORS[key] = value
+        # Restaurar defaults primero para evitar contaminación de temas anteriores
+        COLORS.clear()
+        COLORS.update(self.default_colors)
+        
+        # Actualizar COLORS con el tema
+        COLORS.update(theme)
             
         # Forzar regeneración de sprites si ya se inicializó
         if sprite_manager.initialized:
@@ -711,25 +946,54 @@ theme_manager = ThemeManager()
 # --- Funciones de Dibujo ---
 
 def draw_background_gradient(surface):
+    # Gradient animado (Color shift 30s + Wave 15s)
+    t = time.time()
+    import math
+    
+    # Base colors
+    c_top = list(COLORS['bg_gradient_top'])
+    c_bot = list(COLORS['bg_gradient_bottom'])
+    
+    # Animación de color (Ciclo de 30s)
+    shift = math.sin(t * 2 * math.pi / 30.0) * 30 # +/- 30 shift
+    
+    def clamp(v): return max(0, min(255, int(v)))
+    
+    c_top = (clamp(c_top[0]+shift), clamp(c_top[1]+shift), clamp(c_top[2]+shift))
+    
     # Crear un gradiente vertical
     # Para optimizar, creamos una superficie de 1 pixel de ancho y la escalamos
     gradient_surf = pygame.Surface((1, HEIGHT))
-    
-    top_color = COLORS['bg_gradient_top']
-    bottom_color = COLORS['bg_gradient_bottom']
     
     # Rellenar la superficie pixel a pixel (es solo 1xHEIGHT, es rápido)
     for y in range(HEIGHT):
         # Interpolación lineal
         ratio = y / HEIGHT
-        r = int(top_color[0] * (1 - ratio) + bottom_color[0] * ratio)
-        g = int(top_color[1] * (1 - ratio) + bottom_color[1] * ratio)
-        b = int(top_color[2] * (1 - ratio) + bottom_color[2] * ratio)
+        r = int(c_top[0] * (1 - ratio) + c_bot[0] * ratio)
+        g = int(c_top[1] * (1 - ratio) + c_bot[1] * ratio)
+        b = int(c_top[2] * (1 - ratio) + c_bot[2] * ratio)
         gradient_surf.set_at((0, y), (r, g, b))
         
     # Escalar al ancho de la pantalla
     gradient_surf = pygame.transform.scale(gradient_surf, (WIDTH, HEIGHT))
     surface.blit(gradient_surf, (0, 0))
+    
+    # --- Efecto de Onda Sutil (15s linear) ---
+    wave_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    wave_color = (255, 255, 255, 10) # Muy sutil (alpha 10)
+    
+    phase = (t % 15) / 15.0 * 2 * math.pi
+    
+    points = [(0, HEIGHT)]
+    for x in range(0, WIDTH + 20, 20):
+        # Onda en el 20% inferior
+        base_y = HEIGHT * 0.85
+        y = base_y + math.sin(x * 0.005 + phase) * 30
+        points.append((x, int(y)))
+    points.append((WIDTH, HEIGHT))
+    
+    pygame.draw.polygon(wave_surf, wave_color, points)
+    surface.blit(wave_surf, (0,0))
     
     # --- Patrón Sutil (Hexagon/Grid Overlay) ---
     # Dibujar patrón si no es Retro (Retro es plano)

@@ -2,6 +2,7 @@ import pygame
 import time
 import random
 import sys
+import os
 from settings import *
 import ui
 
@@ -13,6 +14,21 @@ dis = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption('Snake Moderno')
 
 clock = pygame.time.Clock()
+
+HIGHSCORE_FILE = "highscore.txt"
+
+def load_highscore():
+    if os.path.exists(HIGHSCORE_FILE):
+        try:
+            with open(HIGHSCORE_FILE, "r") as f:
+                return int(f.read().strip())
+        except:
+            return 0
+    return 0
+
+def save_highscore(score):
+    with open(HIGHSCORE_FILE, "w") as f:
+        f.write(str(score))
 
 def get_random_food():
     current_world = ui.world_manager.get_current()
@@ -53,10 +69,24 @@ def gameLoop(speed):
 
     # Track last direction for physics impact
     last_direction = 'RIGHT'
+    
+    # Flag for high score check
+    checked_highscore = False
 
     while not game_over:
 
         while game_close:
+            if not checked_highscore:
+                current_score = Length_of_snake - 1
+                high_score = load_highscore()
+                if current_score > high_score:
+                    high_score = current_score
+                    save_highscore(high_score)
+                
+                # Check for unlocks
+                ui.world_manager.unlock_check(high_score)
+                checked_highscore = True
+            
             ui.draw_game_over(dis, Length_of_snake - 1)
             
             for event in pygame.event.get():
@@ -187,38 +217,38 @@ def main_menu():
     
     # --- Configuración del Sistema de Menús ---
     menu_manager = ui.MenuManager()
+    dashboard = ui.DashboardLayout(menu_manager)
     
-    # 1. Main Screen
+    # Constantes para el área de contenido (Dashboard)
+    CONTENT_WIDTH = WIDTH - 220 # Ajustado al ancho del Sidebar
+    CX = CONTENT_WIDTH // 2
+    CY = HEIGHT // 2
+    
+    # 1. Main Screen (Inicio)
     main_screen = ui.MenuScreen("SNAKE", menu_manager)
     
-    btn_play = ui.Button("Jugar", WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, "GOTO_PLAY", ui.draw_icon_play)
-    btn_worlds = ui.Button("Mundos", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, "GOTO_WORLDS", ui.draw_icon_search)
-    btn_settings = ui.Button("Ajustes", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, "GOTO_SETTINGS", ui.draw_icon_settings)
-    btn_exit = ui.Button("Salir", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "EXIT", ui.draw_icon_quit)
+    btn_play = ui.Button("Jugar ahora", CX - 100, CY - 25, 200, 50, "GOTO_PLAY", ui.draw_icon_play)
+    # Opcional: Mostrar último mundo jugado o algo así
     
     main_screen.add_component(btn_play)
-    main_screen.add_component(btn_worlds)
-    main_screen.add_component(btn_settings)
-    main_screen.add_component(btn_exit)
-    
     menu_manager.add_screen("main", main_screen)
     
-    # 2. Play Selection Screen
+    # 2. Play Selection Screen (Dificultad)
     play_screen = ui.MenuScreen("Dificultad", menu_manager)
     
-    btn_easy = ui.Button("Fácil", WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, 10)
-    btn_medium = ui.Button("Medio", WIDTH//2 - 100, HEIGHT//2 + 10, 200, 50, 15)
-    btn_hard = ui.Button("Difícil", WIDTH//2 - 100, HEIGHT//2 + 80, 200, 50, 25)
-    btn_back_play = ui.Button("Volver", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "BACK", ui.draw_icon_back)
+    btn_easy = ui.Button("Fácil", CX - 100, CY - 60, 200, 50, 10)
+    btn_medium = ui.Button("Medio", CX - 100, CY + 10, 200, 50, 15)
+    btn_hard = ui.Button("Difícil", CX - 100, CY + 80, 200, 50, 25)
+    # btn_back_play = ui.Button("Volver", CX - 100, CY + 150, 200, 50, "BACK", ui.draw_icon_back)
     
     play_screen.add_component(btn_easy)
     play_screen.add_component(btn_medium)
     play_screen.add_component(btn_hard)
-    play_screen.add_component(btn_back_play)
+    # play_screen.add_component(btn_back_play)
     
     menu_manager.add_screen("play", play_screen)
     
-    # 4. Settings Screen
+    # 3. Settings Screen
     settings_screen = ui.MenuScreen("Ajustes", menu_manager)
     
     # Dropdown de Temas
@@ -228,21 +258,23 @@ def main_menu():
     except ValueError:
         current_idx = 0
         
-    theme_dropdown = ui.Dropdown(WIDTH//2 - 100, HEIGHT//2 - 60, 200, 50, themes_list, current_idx)
-    
-    # Label para el tema
-    # Lo simulamos como un botón desactivado o lo agregamos al draw del screen si quisiéramos ser más puristas
-    # pero el dropdown ya tiene su texto.
-    
-    btn_back_settings = ui.Button("Volver", WIDTH//2 - 100, HEIGHT//2 + 150, 200, 50, "BACK", ui.draw_icon_back)
+    theme_dropdown = ui.Dropdown(CX - 100, CY - 60, 200, 50, themes_list, current_idx)
     
     settings_screen.add_component(theme_dropdown)
-    settings_screen.add_component(btn_back_settings)
+    # No back button needed with sidebar
     
     menu_manager.add_screen("settings", settings_screen)
 
-    # 5. Worlds Selection Screen
-    world_screen = ui.WorldSelectScreen(menu_manager)
+    # 4. Worlds Selection Screen
+    # Ajustamos el ancho para que se centre en el área de contenido
+    world_screen = ui.WorldSelectScreen(menu_manager, width=CONTENT_WIDTH, height=HEIGHT)
+    
+    # Inicializar Highscore
+    current_hs = load_highscore()
+    world_screen.update_highscore(current_hs)
+    # Check unlocks initially too (in case file was edited or previous run)
+    ui.world_manager.unlock_check(current_hs)
+    
     menu_manager.add_screen("worlds", world_screen)
     
     # Start
@@ -251,22 +283,18 @@ def main_menu():
     menu_running = True
     
     while menu_running:
-        # Fondo Gradiente Moderno
-        ui.draw_background_gradient(dis)
+        # Actualizar highscore si regresamos del juego
+        # Lo hacemos en cada frame por simplicidad o cuando sea necesario
+        # Mejor hacerlo cuando regresamos de gameLoop, pero aquí estamos en el loop principal.
+        # gameLoop bloquea, así que al volver aquí, actualizamos.
+        current_hs = load_highscore()
+        world_screen.update_highscore(current_hs)
         
-        # Grid eliminado visualmente, pero sutil si se desea
-        # ui.draw_grid(dis) 
+        # Fondo y Dashboard se dibujan juntos en dashboard.draw()
+        # ui.draw_background_gradient(dis) # Ahora está en dashboard.draw para capas correctas
         
-        current_screen = menu_manager.current_screen
-        
-        if current_screen:
-            current_screen.update()
-            current_screen.draw(dis)
-            
-            # Dibujar dropdown encima si estamos en settings y está abierto
-            if current_screen == settings_screen:
-                if theme_dropdown.is_open:
-                     theme_dropdown.draw(dis)
+        # Dibujar Dashboard (Sidebar + Contenido)
+        dashboard.draw(dis)
         
         pygame.display.update()
         
@@ -274,32 +302,33 @@ def main_menu():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
+            
+            # Delegar eventos al dashboard
+            res = dashboard.handle_event(event)
                 
-            if current_screen:
-                res = current_screen.handle_event(event)
-                
-                # Manejo de acciones globales
-                if res == "EXIT":
-                    pygame.quit()
-                    sys.exit()
-                elif res == "GOTO_PLAY":
-                    menu_manager.switch_to("play")
-                elif res == "GOTO_WORLDS":
-                    menu_manager.switch_to("worlds")
-                elif res == "GOTO_SETTINGS":
-                    menu_manager.switch_to("settings")
-                elif res == "BACK":
-                    menu_manager.go_back()
-                elif res == "START_GAME":
-                    # Iniciar juego con mundo seleccionado (ya seteado en world_screen)
-                    gameLoop(15) # Default speed or dynamic
-                    menu_manager.switch_to("main")
-                elif isinstance(res, int): # Dificultad seleccionada
-                    gameLoop(res)
-                    # Al volver del juego, restaurar música o estado si fuera necesario
-                    menu_manager.switch_to("main")
-                elif isinstance(res, str) and res in THEMES: # Cambio de tema desde dropdown
-                    ui.theme_manager.apply_theme(res)
+            # Manejo de acciones globales
+            if res == "EXIT":
+                pygame.quit()
+                sys.exit()
+            elif res == "GOTO_MAIN":
+                menu_manager.switch_to("main")
+            elif res == "GOTO_PLAY":
+                menu_manager.switch_to("play")
+            elif res == "GOTO_WORLDS":
+                menu_manager.switch_to("worlds")
+            elif res == "GOTO_SETTINGS":
+                menu_manager.switch_to("settings")
+            elif res == "BACK":
+                menu_manager.go_back()
+            elif res == "START_GAME":
+                # Iniciar juego con mundo seleccionado
+                gameLoop(15) 
+                menu_manager.switch_to("main")
+            elif isinstance(res, int): # Dificultad seleccionada
+                gameLoop(res)
+                menu_manager.switch_to("main")
+            elif isinstance(res, str) and res in THEMES: # Cambio de tema
+                ui.theme_manager.apply_theme(res)
                     
         clock.tick(60)
 
