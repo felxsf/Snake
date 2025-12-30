@@ -21,7 +21,9 @@ COLORS = {
     'eye_pupil': (0, 0, 0),
     'scales': (0, 0, 0, 50),         # Scales pattern (dark semi-transparent)
     'highlight': (255, 255, 255, 60),# Shine/Reflection
-    'particle': (255, 255, 255)      # Particle effect
+    'particle': (255, 255, 255),      # Particle effect
+    'spark': (255, 200, 50),          # Yellow/Orange Sparks
+    'dust': (200, 200, 200)           # Gray Dust
 }
 
 # Dimensiones Generales
@@ -29,6 +31,23 @@ WIDTH = 800
 HEIGHT = 600
 BLOCK_SIZE = 20
 DEFAULT_SPEED = 15
+
+# Física y Colisiones
+PHYSICS = {
+    'friction': 0.9,       # Pérdida de velocidad por fricción (0.0 - 1.0)
+    'restitution': 0.6,    # Rebote (0.0 = sin rebote, 1.0 = rebote perfecto)
+    'gravity': 0.5,        # Gravedad (para partículas que caen)
+    'shake_intensity': 10, # Intensidad del temblor de pantalla
+    'scatter_force': 10    # Fuerza de dispersión de segmentos
+}
+
+# Materiales (Simulación)
+MATERIALS = {
+    'metal': {'restitution': 0.8, 'friction': 0.95, 'sound': 'clang', 'color': (200, 200, 220)},
+    'wood':  {'restitution': 0.4, 'friction': 0.8,  'sound': 'thud',  'color': (139, 69, 19)},
+    'rubber':{'restitution': 0.9, 'friction': 0.9,  'sound': 'boing', 'color': (255, 100, 100)}
+}
+CURRENT_MATERIAL = 'metal' # Material de las paredes por defecto
 
 # Dimensiones UI
 UI_HEIGHT = 60          # Altura de la barra superior

@@ -58,45 +58,139 @@ class Button:
                 return self.action_value
         return None
 
-# --- Sistema de Partículas ---
+# --- Sistema de Partículas y Efectos ---
+
+# Pool de objetos para optimización
+class ParticlePool:
+    def __init__(self, max_particles=200):
+        self.particles = []
+        self.max_particles = max_particles
+
+    def add(self, particle):
+        if len(self.particles) < self.max_particles:
+            self.particles.append(particle)
+        else:
+            # Reutilizar el más antiguo si está lleno (simple ring buffer logic could be better but this works)
+            # Para mejor efecto visual, eliminamos el más viejo
+            self.particles.pop(0)
+            self.particles.append(particle)
+    
+    def update_and_draw(self, surface):
+        # Filtrar partículas muertas y actualizar vivas
+        alive_particles = []
+        for p in self.particles:
+            p.update()
+            if p.life > 0:
+                p.draw(surface)
+                alive_particles.append(p)
+        self.particles = alive_particles
+    
+    def clear(self):
+        self.particles = []
+
+# Instancia global del pool
+particle_pool = ParticlePool()
 
 class Particle:
-    def __init__(self, x, y):
+    def __init__(self, x, y, color=None, size=None, velocity=None):
         self.x = x
         self.y = y
-        self.vx = random.uniform(-2, 2)
-        self.vy = random.uniform(-2, 2)
+        self.vx = velocity[0] if velocity else random.uniform(-2, 2)
+        self.vy = velocity[1] if velocity else random.uniform(-2, 2)
         self.life = 255
-        self.size = random.randint(2, 5)
+        self.size = size if size else random.randint(2, 5)
+        self.color = color if color else COLORS['particle']
+        self.gravity = PHYSICS['gravity'] if 'gravity' in PHYSICS else 0.5
 
     def update(self):
         self.x += self.vx
         self.y += self.vy
+        # Aplicar gravedad simple a partículas tipo "debris"
+        if self.color == COLORS.get('dust') or self.color == COLORS.get('spark'):
+             self.vy += self.gravity * 0.2 
+             
         self.life -= 10
         self.size = max(0, self.size - 0.1)
 
     def draw(self, surface):
         if self.life > 0:
-            color = (*COLORS['particle'], int(self.life))
-            # Pygame < 2.0 doesn't support alpha in draw.circle directly without surface
-            # But we are using pygame-ce modern enough
+            color_with_alpha = (*self.color, int(self.life))
             s = pygame.Surface((int(self.size*2)+2, int(self.size*2)+2), pygame.SRCALPHA)
-            pygame.draw.circle(s, color, (int(self.size)+1, int(self.size)+1), int(self.size))
+            pygame.draw.circle(s, color_with_alpha, (int(self.size)+1, int(self.size)+1), int(self.size))
             surface.blit(s, (int(self.x - self.size), int(self.y - self.size)))
 
-active_particles = []
+class PhysicsSegment:
+    """Segmento de serpiente que se convierte en objeto físico al morir"""
+    def __init__(self, x, y, color, velocity):
+        self.x = x
+        self.y = y
+        self.vx = velocity[0]
+        self.vy = velocity[1]
+        self.color = color
+        self.angle = 0
+        self.rot_speed = random.uniform(-10, 10)
+        
+    def update(self):
+        # Física básica
+        self.x += self.vx
+        self.y += self.vy
+        
+        # Fricción
+        self.vx *= PHYSICS['friction']
+        self.vy *= PHYSICS['friction']
+        
+        # Gravedad (simulada top-down como dispersión o caída si fuera side-scroller, 
+        # aquí usaremos dispersión sin gravedad fuerte para mantener la perspectiva, 
+        # o leve gravedad para efecto "caída de piezas")
+        # Vamos a simular que las piezas se detienen (fricción alta)
+        
+        self.angle += self.rot_speed
+
+    def draw(self, surface):
+        # Dibujar rectángulo rotado
+        s = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
+        pygame.draw.rect(s, self.color, (0, 0, BLOCK_SIZE, BLOCK_SIZE), border_radius=4)
+        s = pygame.transform.rotate(s, self.angle)
+        rect = s.get_rect(center=(self.x + BLOCK_SIZE//2, self.y + BLOCK_SIZE//2))
+        surface.blit(s, rect)
 
 def spawn_eat_particles(x, y):
     for _ in range(10):
-        active_particles.append(Particle(x + BLOCK_SIZE//2, y + BLOCK_SIZE//2))
+        particle_pool.add(Particle(x + BLOCK_SIZE//2, y + BLOCK_SIZE//2))
+
+def spawn_impact_particles(x, y, material='metal'):
+    # Configurar partículas según material
+    props = MATERIALS.get(material, MATERIALS['metal'])
+    count = 15
+    color = COLORS['spark'] if material == 'metal' else COLORS['dust']
+    
+    for _ in range(count):
+        vx = random.uniform(-5, 5)
+        vy = random.uniform(-5, 5)
+        particle_pool.add(Particle(x, y, color=color, velocity=(vx, vy)))
 
 def update_and_draw_particles(surface):
-    for p in active_particles[:]:
-        p.update()
-        if p.life <= 0:
-            active_particles.remove(p)
-        else:
-            p.draw(surface)
+    particle_pool.update_and_draw(surface)
+
+# --- Audio Placeholder System ---
+class SoundManager:
+    def __init__(self):
+        # Aquí se cargarían los sonidos reales
+        # self.sounds = {
+        #    'clang': pygame.mixer.Sound('assets/clang.wav'),
+        #    ...
+        # }
+        self.enabled = True # Placeholder
+
+    def play_collision(self, material, intensity=1.0):
+        if not self.enabled: return
+        sound_name = MATERIALS.get(material, {}).get('sound', 'thud')
+        # print(f"[AUDIO] Playing {sound_name} with volume {intensity}")
+        # if sound_name in self.sounds:
+        #    self.sounds[sound_name].set_volume(intensity)
+        #    self.sounds[sound_name].play()
+
+sound_manager = SoundManager()
 
 # --- Funciones de Dibujo ---
 
@@ -329,23 +423,100 @@ def draw_game_over(surface, score):
     
     pygame.display.update()
 
-def play_death_animation(surface, snake_list):
-    # Animación simple de parpadeo
-    for _ in range(3):
-        surface.fill(COLORS['background'])
-        draw_grid(surface)
-        draw_walls(surface)
-        # Dibujar serpiente en rojo
-        for x, y in snake_list:
-            pygame.draw.rect(surface, (255, 0, 0), [x, y, BLOCK_SIZE, BLOCK_SIZE])
-        pygame.display.update()
-        time.sleep(0.1)
+def play_physics_death_animation(surface, snake_list, direction, material='metal'):
+    """
+    Animación de colisión física avanzada:
+    1. El cuerpo se rompe en segmentos físicos.
+    2. La cabeza rebota según restitución.
+    3. Partículas de impacto.
+    4. Shake de pantalla.
+    """
+    # 1. Reproducir sonido
+    sound_manager.play_collision(material)
+    
+    # 2. Configurar objetos físicos
+    head_x, head_y = snake_list[-1]
+    
+    # Calcular velocidad inicial basada en dirección del impacto
+    # Si ibamos a la derecha (dx > 0), el rebote es hacia la izquierda
+    # Asumimos velocidad base constante
+    base_speed = 8.0
+    vx, vy = 0, 0
+    if direction == 'RIGHT': vx = base_speed
+    elif direction == 'LEFT': vx = -base_speed
+    elif direction == 'UP': vy = -base_speed
+    elif direction == 'DOWN': vy = base_speed
+    
+    # Rebote de la cabeza
+    restitution = MATERIALS.get(material, {}).get('restitution', 0.5)
+    head_vx = -vx * restitution
+    head_vy = -vy * restitution
+    
+    # Crear segmentos físicos
+    segments = []
+    
+    # Cabeza
+    segments.append(PhysicsSegment(head_x, head_y, COLORS['snake_head'], (head_vx, head_vy)))
+    
+    # Cuerpo (dispersión por inercia "telescoping")
+    # Los segmentos traseros siguen moviéndose hacia adelante un poco antes de detenerse
+    for i, (x, y) in enumerate(snake_list[:-1]):
+        # Un poco de aleatoriedad para el "crash"
+        random_spread = 2.0
+        svx = vx * 0.5 + random.uniform(-random_spread, random_spread)
+        svy = vy * 0.5 + random.uniform(-random_spread, random_spread)
+        segments.append(PhysicsSegment(x, y, COLORS['snake_body'], (svx, svy)))
+    
+    # Generar partículas de impacto en la posición de choque (estimada un poco adelante de la cabeza)
+    impact_x = head_x + (BLOCK_SIZE if direction == 'RIGHT' else -BLOCK_SIZE if direction == 'LEFT' else 0)
+    impact_y = head_y + (BLOCK_SIZE if direction == 'DOWN' else -BLOCK_SIZE if direction == 'UP' else 0)
+    spawn_impact_particles(impact_x, impact_y, material)
+    
+    # Bucle de animación (aprox 1.5 segundos)
+    start_time = time.time()
+    clock = pygame.time.Clock()
+    
+    shake_duration = 0.3
+    shake_intensity = PHYSICS['shake_intensity']
+    
+    while time.time() - start_time < 1.5:
+        # Manejar salida forzada
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                return
+
+        # Calcular shake offset
+        if time.time() - start_time < shake_duration:
+            ox = random.randint(-shake_intensity, shake_intensity)
+            oy = random.randint(-shake_intensity, shake_intensity)
+        else:
+            ox, oy = 0, 0
+            
+        # Dibujar fondo (con shake)
+        surf_copy = pygame.Surface((WIDTH, HEIGHT))
+        draw_background_gradient(surf_copy)
+        # Podríamos mover todo el surf_copy, pero más fácil es blitear todo con offset
         
-        surface.fill(COLORS['background'])
-        draw_grid(surface)
-        draw_walls(surface)
-        # Dibujar normal (blanco temporal para efecto)
-        for x, y in snake_list:
-             pygame.draw.rect(surface, (255, 255, 255), [x, y, BLOCK_SIZE, BLOCK_SIZE])
+        # Dibujar paredes (estáticas relativas al nivel, afectadas por shake)
+        draw_walls(surf_copy)
+        
+        # Actualizar y dibujar segmentos
+        for seg in segments:
+            seg.update()
+            seg.draw(surf_copy)
+            
+        # Actualizar y dibujar partículas
+        particle_pool.update_and_draw(surf_copy)
+        
+        # Blit final con shake
+        surface.fill((0,0,0)) # Limpiar bordes por si el shake revela fondo
+        surface.blit(surf_copy, (ox, oy))
+        
         pygame.display.update()
-        time.sleep(0.1)
+        clock.tick(60)
+
+# Mantener compatibilidad con llamadas antiguas si las hubiera, redirigiendo
+def play_death_animation(surface, snake_list):
+    # Default direction assumption or generic explosion
+    play_physics_death_animation(surface, snake_list, 'RIGHT', 'metal')

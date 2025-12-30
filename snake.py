@@ -35,7 +35,10 @@ def gameLoop(speed):
     foodx, foody = get_random_food()
     
     # Limpiar partículas al iniciar
-    ui.active_particles.clear()
+    ui.particle_pool.clear()
+
+    # Track last direction for physics impact
+    last_direction = 'RIGHT'
 
     while not game_over:
 
@@ -63,18 +66,26 @@ def gameLoop(speed):
                 if event.key == pygame.K_LEFT and x1_change == 0:
                     x1_change = -BLOCK_SIZE
                     y1_change = 0
+                    last_direction = 'LEFT'
                 elif event.key == pygame.K_RIGHT and x1_change == 0:
                     x1_change = BLOCK_SIZE
                     y1_change = 0
+                    last_direction = 'RIGHT'
                 elif event.key == pygame.K_UP and y1_change == 0:
                     y1_change = -BLOCK_SIZE
                     x1_change = 0
+                    last_direction = 'UP'
                 elif event.key == pygame.K_DOWN and y1_change == 0:
                     y1_change = BLOCK_SIZE
                     x1_change = 0
+                    last_direction = 'DOWN'
 
         if x1 >= PLAY_X_MAX or x1 < PLAY_X_MIN or y1 >= PLAY_Y_MAX or y1 < PLAY_Y_MIN:
-            ui.play_death_animation(dis, snake_List)
+            # Seleccionar material aleatorio o basado en nivel para probar
+            # Para demostración, usaremos el definido en settings o aleatorio
+            import random
+            mat = random.choice(list(MATERIALS.keys()))
+            ui.play_physics_death_animation(dis, snake_List, last_direction, material=mat)
             game_close = True
         
         x1 += x1_change
@@ -109,7 +120,8 @@ def gameLoop(speed):
 
         for x in snake_List[:-1]:
             if x == snake_Head:
-                ui.play_death_animation(dis, snake_List)
+                # Colisión con uno mismo: 'rubber' (carne/goma)
+                ui.play_physics_death_animation(dis, snake_List, last_direction, material='rubber')
                 game_close = True
 
         pygame.display.update()
