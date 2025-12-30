@@ -135,6 +135,9 @@ def gameLoop(speed):
         clock.tick(speed)
 
 def main_menu():
+    # Inicializar sistemas
+    ui.sprite_manager.init_sprites()
+    
     menu_running = True
     selected_speed = 15
     

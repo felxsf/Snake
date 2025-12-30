@@ -192,6 +192,130 @@ class SoundManager:
 
 sound_manager = SoundManager()
 
+# --- Sprite System (Gestor de Gráficos) ---
+class SnakeSpriteManager:
+    def __init__(self):
+        self.sprites = {}
+        self.initialized = False
+        
+    def init_sprites(self):
+        if self.initialized: return
+        
+        # En un caso real, aquí cargaríamos imágenes:
+        # self.sprites['head_up'] = pygame.image.load('assets/head_up.png').convert_alpha()
+        # ...
+        
+        # Como fallback, generamos "Assets Procedurales" de alta calidad en memoria
+        # Esto simula tener sprites cargados
+        self._generate_procedural_sprites()
+        self.initialized = True
+
+    def _generate_procedural_sprites(self):
+        # Crear superficie base transparente
+        size = BLOCK_SIZE
+        
+        # Helper para crear superficie vacía
+        def new_surf():
+            return pygame.Surface((size, size), pygame.SRCALPHA)
+            
+        colors = {
+            'skin': COLORS['snake_body'],
+            'head': COLORS['snake_head'],
+            'pattern': COLORS['scales'],
+            'eye': COLORS['eye_white'],
+            'pupil': COLORS['eye_pupil']
+        }
+        
+        # --- BODY STRAIGHT ---
+        # Vertical
+        s = new_surf()
+        pygame.draw.rect(s, colors['skin'], (2, 0, size-4, size)) # Cuerpo base
+        # Escamas
+        pygame.draw.rect(s, colors['pattern'], (8, 4, 4, 4)) 
+        pygame.draw.rect(s, colors['pattern'], (8, 12, 4, 4))
+        # Highlight (efecto 3D)
+        pygame.draw.line(s, (255, 255, 255, 100), (4, 0), (4, size), 2)
+        self.sprites['body_ver'] = s
+        
+        # Horizontal (Rotar vertical)
+        self.sprites['body_hor'] = pygame.transform.rotate(s, 90)
+        
+        # --- CORNERS (Giros) ---
+        # Creamos una curva base
+        # Corner Down-Right (Viene de abajo, va a la derecha o viceversa)
+        # Representa la esquina inferior derecha del bloque
+        s = new_surf()
+        # Dibujamos un arco o dos rectángulos conectados
+        # Centro del giro
+        pygame.draw.rect(s, colors['skin'], (2, 2, size, size), border_top_left_radius=15)
+        # Highlight curvo
+        pygame.draw.arc(s, (255, 255, 255, 100), (4, 4, size*2, size*2), 3.14, 3.14+1.57, 2)
+        
+        # Mapear rotaciones para las 4 esquinas
+        # La base 's' parece ser un giro que conecta ABAJO y DERECHA (Llenando la esquina inferior derecha visualmente?)
+        # No, un giro "Down-Right" usualmente significa que la tubería va hacia abajo y dobla a la derecha.
+        # Vamos a nombrar por conexiones: "connect_up_right", etc.
+        
+        # Base: Codo que conecta ARRIBA y DERECHA (Top-Right)
+        base_corner = new_surf()
+        # Dibujar camino curvo desde Top(centro) a Right(centro)
+        # Usamos lineas gruesas para asegurar conexión perfecta
+        pygame.draw.circle(base_corner, colors['skin'], (size//2 + 2, size//2 - 2), size//2 + 1) # Parte interna
+        # Mejor dibujamos rectángulos superpuestos y un círculo para la esquina interna
+        
+        # Limpiamos y hacemos de nuevo con mejor técnica para pixel perfect
+        base_corner = new_surf()
+        # Centro
+        c = size // 2
+        w = size - 4
+        # Tramos rectos desde el centro hacia los bordes
+        pygame.draw.rect(base_corner, colors['skin'], (c-w//2, 0, w, c+2)) # Hacia Arriba
+        pygame.draw.rect(base_corner, colors['skin'], (c, c-w//2, c, w))   # Hacia Derecha
+        # Rellenar el centro para suavizar
+        pygame.draw.circle(base_corner, colors['skin'], (c, c), w//2)
+        # Escama en el codo
+        pygame.draw.rect(base_corner, colors['pattern'], (c-2, c-2, 4, 4))
+        
+        self.sprites['corner_ur'] = base_corner # Up-Right
+        self.sprites['corner_ul'] = pygame.transform.rotate(base_corner, 90) # Up-Left
+        self.sprites['corner_dl'] = pygame.transform.rotate(base_corner, 180) # Down-Left
+        self.sprites['corner_dr'] = pygame.transform.rotate(base_corner, 270) # Down-Right
+        
+        # --- HEAD ---
+        # Base: Mirando Arriba
+        s = new_surf()
+        # Forma ovalada
+        rect = pygame.Rect(2, 2, size-4, size-2)
+        pygame.draw.ellipse(s, colors['head'], rect)
+        # Ojos
+        pygame.draw.circle(s, colors['eye'], (6, 8), 3)
+        pygame.draw.circle(s, colors['eye'], (14, 8), 3)
+        pygame.draw.circle(s, colors['pupil'], (6, 7), 1)
+        pygame.draw.circle(s, colors['pupil'], (14, 7), 1)
+        # Lengua (pequeña)
+        pygame.draw.line(s, (255, 50, 50), (10, 2), (10, -2), 1)
+        
+        self.sprites['head_up'] = s
+        self.sprites['head_left'] = pygame.transform.rotate(s, 90)
+        self.sprites['head_down'] = pygame.transform.rotate(s, 180)
+        self.sprites['head_right'] = pygame.transform.rotate(s, 270)
+        
+        # --- TAIL ---
+        # Base: Apuntando Arriba (La punta es el final, la base conecta abajo)
+        s = new_surf()
+        # Triangulo o forma cónica
+        pts = [(10, 2), (18, 20), (2, 20)] # Punta arriba, base abajo
+        pygame.draw.polygon(s, colors['skin'], pts)
+        self.sprites['tail_up'] = s # Punta apunta arriba (conecta abajo)
+        # Esto es confuso. Definamos por "Hacia donde va la cola desde el cuerpo"
+        # Si el cuerpo está abajo, la cola apunta arriba.
+        
+        self.sprites['tail_left'] = pygame.transform.rotate(s, 90)
+        self.sprites['tail_down'] = pygame.transform.rotate(s, 180)
+        self.sprites['tail_right'] = pygame.transform.rotate(s, 270)
+
+sprite_manager = SnakeSpriteManager()
+
 # --- Funciones de Dibujo ---
 
 def draw_background_gradient(surface):
@@ -272,130 +396,96 @@ def draw_grid(surface):
                 pass
     pass
 
-def draw_snake_realistic(surface, snake_list):
-    if not snake_list:
-        return
+def draw_snake_sprites(surface, snake_list):
+    if not snake_list: return
+    
+    # Init if needed (lazy init)
+    if not sprite_manager.initialized:
+        sprite_manager.init_sprites()
         
-    # Superficie para sombra
-    offset = 4
+    # Sombra global (optimizada)
+    # Para sprites, podemos dibujar sombras simples o usar una copia negra de los sprites
+    # Por simplicidad y rendimiento, usamos rectángulos de sombra como antes pero ajustados
     shadow_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     
-    # Datos de la cabeza
-    head_x, head_y = snake_list[-1]
-    
-    # Calcular dirección de la cabeza
-    if len(snake_list) > 1:
-        prev_x, prev_y = snake_list[-2]
-        dx = head_x - prev_x
-        dy = head_y - prev_y
-    else:
-        dx, dy = BLOCK_SIZE, 0
-        
-    snake_len = len(snake_list)
+    for x, y in snake_list:
+        pygame.draw.rect(shadow_surf, COLORS['shadow'], (x+4, y+4, BLOCK_SIZE, BLOCK_SIZE), border_radius=6)
+    surface.blit(shadow_surf, (0,0))
 
+    # Dibujar sprites
     for i, (x, y) in enumerate(snake_list):
-        is_head = (i == snake_len - 1)
-        is_tail = (i == 0)
+        # Determinar vecinos
+        # snake_list[0] es COLA, snake_list[-1] es CABEZA
         
-        # Color base
-        base_color = COLORS['snake_head'] if is_head else COLORS['snake_body']
+        prev_block = snake_list[i-1] if i > 0 else None        # Hacia la cola
+        next_block = snake_list[i+1] if i < len(snake_list) - 1 else None # Hacia la cabeza
         
-        rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
+        # Calcular relaciones (Dirección DESDE current HACIA vecino)
+        rel_prev = None
+        if prev_block:
+            dx = prev_block[0] - x
+            dy = prev_block[1] - y
+            if dx > 0: rel_prev = 'RIGHT'
+            elif dx < 0: rel_prev = 'LEFT'
+            elif dy > 0: rel_prev = 'DOWN'
+            elif dy < 0: rel_prev = 'UP'
+            
+        rel_next = None
+        if next_block:
+            dx = next_block[0] - x
+            dy = next_block[1] - y
+            if dx > 0: rel_next = 'RIGHT'
+            elif dx < 0: rel_next = 'LEFT'
+            elif dy > 0: rel_next = 'DOWN'
+            elif dy < 0: rel_next = 'UP'
+            
+        sprite_key = 'body_ver' # Default fallback
         
-        # Sombra en cada segmento (un poco difuminada visualmente al apilarse)
-        shadow_rect = rect.move(offset, offset)
-        if is_tail:
-            # Cola más pequeña
-            shadow_rect.inflate_ip(-8, -8)
-        pygame.draw.rect(shadow_surf, COLORS['shadow'], shadow_rect, border_radius=6)
-
-        # Dibujado del cuerpo
-        if is_head:
-            # Cabeza: Forma más orgánica (elipse modificada o rect redondeado)
-            pygame.draw.rect(surface, base_color, rect, border_radius=10)
+        if not next_block: # HEAD (i == len-1)
+            # La cabeza mira hacia el lado opuesto del cuerpo previo
+            if rel_prev == 'DOWN': sprite_key = 'head_up'
+            elif rel_prev == 'UP': sprite_key = 'head_down'
+            elif rel_prev == 'RIGHT': sprite_key = 'head_left'
+            elif rel_prev == 'LEFT': sprite_key = 'head_right'
+            else: sprite_key = 'head_up' # Caso 1 bloque (inicio)
             
-            # Ojos
-            eye_radius = 3.5
-            pupil_radius = 1.5
-            cx, cy = x + BLOCK_SIZE // 2, y + BLOCK_SIZE // 2
+        elif not prev_block: # TAIL (i == 0)
+            # La cola se orienta para conectar con el cuerpo (next)
+            # Si el cuerpo está ARRIBA (rel_next='UP'), la cola debe tener base arriba y punta abajo -> tail_down
+            if rel_next == 'UP': sprite_key = 'tail_down'
+            elif rel_next == 'DOWN': sprite_key = 'tail_up'
+            elif rel_next == 'LEFT': sprite_key = 'tail_right'
+            elif rel_next == 'RIGHT': sprite_key = 'tail_left'
+            else: sprite_key = 'tail_up'
             
-            # Posición ojos según dirección
-            offset_eye = 5
-            offset_side = 4
-            
-            if dx > 0: # Derecha
-                eye1 = (cx + offset_eye, cy - offset_side)
-                eye2 = (cx + offset_eye, cy + offset_side)
-            elif dx < 0: # Izquierda
-                eye1 = (cx - offset_eye, cy - offset_side)
-                eye2 = (cx - offset_eye, cy + offset_side)
-            elif dy < 0: # Arriba
-                eye1 = (cx - offset_side, cy - offset_eye)
-                eye2 = (cx + offset_side, cy - offset_eye)
-            else: # Abajo
-                eye1 = (cx - offset_side, cy + offset_eye)
-                eye2 = (cx + offset_side, cy + offset_eye)
-                
-            pygame.draw.circle(surface, COLORS['eye_white'], eye1, eye_radius)
-            pygame.draw.circle(surface, COLORS['eye_white'], eye2, eye_radius)
-            pygame.draw.circle(surface, COLORS['eye_pupil'], eye1, pupil_radius)
-            pygame.draw.circle(surface, COLORS['eye_pupil'], eye2, pupil_radius)
-            
-            # Brillo en la cabeza (reflejo)
-            highlight_rect = pygame.Rect(x + 4, y + 4, BLOCK_SIZE//3, BLOCK_SIZE//3)
-            s_highlight = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
-            pygame.draw.ellipse(s_highlight, COLORS['highlight'], highlight_rect)
-            surface.blit(s_highlight, (0,0)) # Blit relative to surface? No, highlight_rect is absolute if we use draw directly
-            # Actually easier to draw direct to surface with alpha color
-            # But pygame.draw primitives don't support alpha color directly unless surface has alpha
-            # So we use a temp surface for the highlight dot
-            h_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
-            pygame.draw.ellipse(h_surf, COLORS['highlight'], (4, 4, 6, 6))
-            surface.blit(h_surf, (x, y))
-
-        elif is_tail:
-            # Cola: Se estrecha
-            tail_rect = rect.inflate(-6, -6)
-            pygame.draw.rect(surface, base_color, tail_rect, border_radius=5)
+        else: # BODY
+            # Verificar si es recto o esquina
+            if (rel_prev == 'UP' and rel_next == 'DOWN') or (rel_prev == 'DOWN' and rel_next == 'UP'):
+                sprite_key = 'body_ver'
+            elif (rel_prev == 'LEFT' and rel_next == 'RIGHT') or (rel_prev == 'RIGHT' and rel_next == 'LEFT'):
+                sprite_key = 'body_hor'
+            else:
+                # Esquina
+                # Identificar qué direcciones conecta
+                dirs = {rel_prev, rel_next}
+                if 'UP' in dirs and 'RIGHT' in dirs: sprite_key = 'corner_ur'
+                elif 'UP' in dirs and 'LEFT' in dirs: sprite_key = 'corner_ul'
+                elif 'DOWN' in dirs and 'RIGHT' in dirs: sprite_key = 'corner_dr'
+                elif 'DOWN' in dirs and 'LEFT' in dirs: sprite_key = 'corner_dl'
+        
+        img = sprite_manager.sprites.get(sprite_key)
+        if img:
+            surface.blit(img, (x, y))
         else:
-            # Segmento del cuerpo
-            # Conectar visualmente con el siguiente para fluidez
-            next_x, next_y = snake_list[i+1]
-            
-            curr_rect = pygame.Rect(x, y, BLOCK_SIZE, BLOCK_SIZE)
-            next_rect = pygame.Rect(next_x, next_y, BLOCK_SIZE, BLOCK_SIZE)
-            union_rect = curr_rect.union(next_rect)
-            
-            # Estrechar para efecto "tubular"
-            if x == next_x: # Vertical
-                union_rect.inflate_ip(-4, 0)
-            else: # Horizontal
-                union_rect.inflate_ip(0, -4)
-                
-            pygame.draw.rect(surface, base_color, union_rect, border_radius=6)
-            
-            # --- Textura de Escamas ---
-            # Dibujar un pequeño patrón (diamante o círculo) en el centro
-            scale_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
-            cx, cy = BLOCK_SIZE // 2, BLOCK_SIZE // 2
-            # Patrón de escama: un rombo oscuro semitransparente
-            pts = [(cx, cy - 3), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)]
-            pygame.draw.polygon(scale_surf, COLORS['scales'], pts)
-            surface.blit(scale_surf, (x, y))
-            
-            # --- Brillo / Reflejo (Volumen 3D) ---
-            # Línea tenue blanca en la parte superior/izquierda para simular luz
-            shine_surf = pygame.Surface((BLOCK_SIZE, BLOCK_SIZE), pygame.SRCALPHA)
-            if x == next_x: # Vertical
-                # Brillo a la izquierda
-                pygame.draw.line(shine_surf, COLORS['highlight'], (4, 0), (4, BLOCK_SIZE), 2)
-            else: # Horizontal
-                # Brillo arriba
-                pygame.draw.line(shine_surf, COLORS['highlight'], (0, 4), (BLOCK_SIZE, 4), 2)
-            surface.blit(shine_surf, (x, y))
+            # Fallback por si falla alguna key
+            pygame.draw.rect(surface, COLORS['snake_body'], (x, y, BLOCK_SIZE, BLOCK_SIZE))
 
-    # Aplicar sombras al fondo (primero)
-    surface.blit(shadow_surf, (0, 0))
+# Redirigir la función antigua a la nueva para mantener compatibilidad inmediata
+draw_snake_realistic = draw_snake_sprites
+
+# Eliminamos la antigua función draw_snake_realistic para reemplazarla con la versión de sprites
+# (En el código real, arriba estoy redefiniendo, aquí abajo borro la vieja implementación si estuviera separada
+# pero como estoy usando SearchReplace, simplemente reemplazaré el bloque entero de la función antigua)
 
 def draw_food(surface, x, y):
     glow_surface = pygame.Surface((BLOCK_SIZE * 2, BLOCK_SIZE * 2), pygame.SRCALPHA)
